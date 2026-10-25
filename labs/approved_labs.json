@@ -80,9 +80,9 @@
       "category": "Offensive",
       "difficulty": "Easy",
       "field": "General",
-      "status": "approved",
-      "posted": "",
-      "notes": "",
+      "status": "rejected",
+      "posted": "Aug 8, 2026",
+      "notes": "Public sanitized writeup on a GitHub repo, posted Aug 8, 2026 (found Oct 25, 2026)",
       "description": "Linux machine on outdated software and exposed pentest infrastructure"
     },
     {
