@@ -1,5 +1,5 @@
 {
-  "last_checked": "2026-10-24",
+  "last_checked": "2026-10-25",
   "labs": [
     {
       "name": "CosmicCorruption",
@@ -104,9 +104,9 @@
       "category": "Offensive",
       "difficulty": "Easy",
       "field": "General",
-      "status": "approved",
-      "posted": "",
-      "notes": "",
+      "status": "rejected",
+      "posted": "Aug 6, 2026",
+      "notes": "Public writeup on a personal GitBook site, posted Aug 6, 2026 (found Oct 25, 2026)",
       "description": "Linux machine hosting a WordPress blog behind NGINX and Tomcat"
     },
     {
@@ -188,9 +188,9 @@
       "category": "Offensive",
       "difficulty": "Easy",
       "field": "AI",
-      "status": "approved",
-      "posted": "",
-      "notes": "",
+      "status": "rejected",
+      "posted": "Sep 2, 2026",
+      "notes": "Public writeup on a personal GitBook site, posted Sep 2, 2026 (found Oct 25, 2026)",
       "description": "Linux server running an AI agent and MCP builder"
     },
     {
