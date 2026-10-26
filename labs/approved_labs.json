@@ -272,9 +272,9 @@
       "category": "Defensive",
       "difficulty": "Medium",
       "field": "General",
-      "status": "approved",
-      "posted": "",
-      "notes": "",
+      "status": "rejected",
+      "posted": "Jun 29, 2026",
+      "notes": "Possible port of an older third-party challenge; lab-specific technique hints posted on a social media site Jun 29, 2026 (found Oct 26, 2026)",
       "description": "Reverse engineer a malicious Windows DLL loader"
     },
     {
