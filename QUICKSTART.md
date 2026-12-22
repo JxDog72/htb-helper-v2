@@ -70,7 +70,10 @@ title uses `#`; lab instructions and Workflow use `###`.
 asks *why*, streams output, and writes a raw `.txt` under `logs/`.
 Including that run in notes.md is a dropdown (default **No**). Copy the
 `tee` line if you want the same save in your own terminal. Target IP and
-port update that command as you type.
+port update that command as you type. **Gobuster dir** has an optional
+Extensions box. `.db,.txt,.html` or `db, txt, html` becomes
+`-x .db,.txt,.html`. Leave it blank and there is no `-x`. CLI option 4
+asks the same question when you pick directory mode.
 
 **Tool Info** is the cheat sheet (syntax + flags), grouped in tabs. It
 does not run anything.
@@ -143,13 +146,11 @@ In `./htb --cli`, option **14** views/changes the machine name or starts a new l
 
 In the GUI, **Lab-Config** (bottom of the left rail) changes this lab's student ID, machine name, target IP, and assigned port. A new student ID or machine name moves `machines/student_machine/` and matching zip/7z exports (including the `student_machine_logs` folders inside a zip).
 
-## 7. Version and lab check
+## 7. Version
 
-Students stay in the folder they cloned and stay on `main`. When the terminal says a new release is out, follow [htb-update10-22.md](htb-update10-22.md). The short version is `git pull --ff-only` in that folder.
+Students stay in the folder they cloned and stay on `main`. When the terminal says a new release is out, follow [docs/htb-update10-22.md](docs/htb-update10-22.md). The short version is `git pull --ff-only` in that folder.
 
 A second folder checked out on `dev` is the test copy. It prints `Dev build` and the latest student release. `git pull` in that folder does not switch it to the student release.
-
-**Check Lab** (under Settings) opens when you enter a lab name. Green means approved. Red means not approved, and that tab stays red while the lab is open. Orange means the name is not on the list: reach out to the Team Lead, and that tab stays orange while the lab is open. The header beside Session matches the open lab. Create workspace shows that warning and an Acknowledge and continue button, then opens the lab. The approved list shows each lab's field (AI, ICS, or General) and difficulty.
 
 ## 8. Stop the helper
 

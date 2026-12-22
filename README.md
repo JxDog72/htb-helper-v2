@@ -68,7 +68,7 @@ Do **not** use `sudo ./htb`. If you see `Permission denied`, run `chmod +x htb` 
 
 ## Students and the dev copy
 
-Students clone once and stay on `main`. The update steps are in [htb-update10-22.md](htb-update10-22.md). The terminal and the Status tab say when a newer release exists, and they print the exact `git pull --ff-only` command. `./htb --no-update-check` skips that lookup.
+Students clone once and stay on `main`. The update steps are in [docs/htb-update10-22.md](docs/htb-update10-22.md). The terminal and the Status tab say when a newer release exists, and they print the exact `git pull --ff-only` command. `./htb --no-update-check` skips that lookup.
 
 The test copy is a second folder on the `dev` branch. Its terminal says `Dev build v2.1.0 (dev @ abc1234)` and `Latest student release: vX.Y.Z`. It does not tell you to pull `main` over the test copy. Day to day, `git pull` inside the dev folder stays on `dev`.
 
@@ -81,9 +81,9 @@ git checkout dev
 
 Do not delete either folder. `machines/`, notes, logs, and `config.json` are not in git.
 
-**Check Lab** (under Settings) opens when a lab name is entered. Green means approved. Red means not approved, and that tab stays red while the lab is open. Orange means the name is not on the list: reach out to the Team Lead, and that tab stays orange while the lab is open. The header beside Session matches the open lab. Create workspace shows that warning and an Acknowledge and continue button, then opens the lab. The approved list shows each lab's field (AI, ICS, or General) and difficulty.
+The approved-lab list stays in `labs/approved_labs.json`. The in-app lab checker is not shown in this release.
 
-See `RELEASING.md` before putting a build on `main` for students.
+See [docs/RELEASING.md](docs/RELEASING.md) before putting a build on `main` for students.
 
 App source lives in `htb_app_lib/`. `README.md` stays in this directory.
 
@@ -121,7 +121,7 @@ GUI sections:
 |-----|-----|
 | Notes | Full `.md` editor + live preview. `# Machine` title, `### Lab instructions`, `### Workflow`. Stamp `[HH:MM]` (category optional). |
 | Logs | Optional live tail of `session.log`. **New terminal** opens another captured shell as `terminal2_session.log`. Header **Speed up** skips 2.5s polling. |
-| Tools | Categories with sub-tools (including XSS/SQLi). Nmap presets include `-Pn`. Wordlist tools use a dropdown of installed lists. **Send to terminal** types the command into the logged shell. **Run and capture** also appends to `session.log`. Optional notes stamp can include the full command and/or a findings summary. Custom: one Command box. |
+| Tools | Categories with sub-tools (including XSS/SQLi). Nmap presets include `-Pn`. Wordlist tools use a dropdown of installed lists. **Gobuster dir** (Web / Fuzzing) has an optional Extensions box: `.db,.txt,.html` or `db, txt, html` becomes `-x .db,.txt,.html`. Leave it blank and the command is unchanged. CLI option 4 asks the same question in directory mode. **Send to terminal** types the command into the logged shell. **Run and capture** also appends to `session.log`. Optional notes stamp can include the full command and/or a findings summary. Custom: one Command box. |
 | Tool Info | Cheat sheet with category tabs, nmap flags (`-Pn` explained), XSS/SQL injection, ICS/Modbus |
 | CTF | Event cheat sheets (crypto, cracking, logs, enum, scanning, traffic, web, OSINT, forensics, reverse/pwn, stego, privilege escalation) — left rail, under Status |
 | Settings | Browser-local theme (six schemes + custom colors) and GUI defaults. Not in the lab ZIP. |

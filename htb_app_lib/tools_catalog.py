@@ -108,11 +108,17 @@ TOOL_GROUPS = [
                 "bin": "gobuster",
                 "kind": "gobuster",
                 "mode": "dir",
-                "summary": "gobuster dir -u URL -w wordlist — directory/file brute force.",
+                "summary": "gobuster dir -u URL -w wordlist — directory/file brute force. Optional extensions add -x.",
                 "purpose": "Enumerate web paths on the target.",
                 "fields": [
                     {"name": "url", "label": "Target URL", "default": "http://{target}"},
                     {"name": "wordlist", "label": "Wordlist", "default": ""},
+                    {
+                        "name": "extensions",
+                        "label": "Extensions (optional)",
+                        "default": "",
+                        "placeholder": ".db,.txt,.html",
+                    },
                 ],
             },
             {
@@ -551,11 +557,11 @@ TOOL_INFO = [
                     "-d domain           domain (dns)",
                     "-w wordlist         wordlist path",
                     "-t 40               threads",
-                    "-x php,txt,html     extensions (dir)",
+                    "-x .php,.txt,.html  extensions (dir). Tools → Gobuster dir → Extensions. Blank omits -x.",
                     "--exclude-length N  drop a noisy size",
                 ],
                 "examples": [
-                    "gobuster dir -u http://$TARGET -w /usr/share/wordlists/dirb/common.txt -x php,txt",
+                    "gobuster dir -u http://$TARGET -w /usr/share/wordlists/dirb/common.txt -x .php,.txt",
                     "gobuster vhost -u http://$TARGET -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt",
                 ],
             },

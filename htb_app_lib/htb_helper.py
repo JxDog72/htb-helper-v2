@@ -1955,6 +1955,60 @@ def run_nmap(workspace, target, port=None, scan_args=None, description=None):
 # GOBUSTER AND OTHER ENUMERATION COMMANDS
 # ============================================================
 
+_GOBUSTER_EXT_PART = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def normalize_gobuster_extensions(raw):
+    """Turn a free-form extension list into gobuster's -x value.
+
+    Blank, whitespace, and separator-only input returns "". A usable list
+    always has one leading dot per extension and no spaces, for example
+    ".db,.txt,.html". Tokens may be entered with or without that dot, with
+    stray spaces, or with a leading "*".
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    cleaned = []
+    seen = set()
+    invalid = []
+    for part in re.split(r"[\s,]+", text):
+        token = part.strip()
+        if not token:
+            continue
+        while token[:1] in ".*":
+            token = token[1:]
+        token = token.rstrip(".")
+        if not token:
+            continue
+        pieces = token.split(".")
+        if not all(_GOBUSTER_EXT_PART.fullmatch(piece) for piece in pieces):
+            invalid.append(part.strip())
+            continue
+        dotted = "." + token
+        if dotted in seen:
+            continue
+        seen.add(dotted)
+        cleaned.append(dotted)
+    if invalid:
+        bad = ", ".join(invalid)
+        raise ValueError(
+            "File extensions must look like .db,.txt,.html "
+            f"(letters, numbers, _ or -). Not accepted: {bad}"
+        )
+    return ",".join(cleaned)
+
+
+def gobuster_extension_args(mode, raw):
+    """-x args for gobuster dir, or [] when the list is blank or the mode is not dir."""
+    if (mode or "dir") != "dir":
+        return []
+    value = normalize_gobuster_extensions(raw)
+    if not value:
+        return []
+    return ["-x", value]
+
+
 def run_gobuster(workspace, config):
     if not command_exists("gobuster"):
         print("[-] Gobuster was not found in PATH.")
@@ -2001,6 +2055,16 @@ def run_gobuster(workspace, config):
         print("[-] Wordlist path is required.")
         return
     command.extend(["-w", str(Path(wordlist).expanduser())])
+
+    if mode == "dir":
+        raw_ext = input(
+            "File extensions (optional, e.g. .db,.txt,.html): "
+        ).strip()
+        try:
+            command.extend(gobuster_extension_args(mode, raw_ext))
+        except ValueError as exc:
+            print(f"[-] {exc}")
+            return
 
     extra = input("Optional additional Gobuster arguments (or Enter): ").strip()
     if extra:
