@@ -837,6 +837,13 @@ def build_command(tool, fields, extra, config):
             raise RuntimeError("Wordlist path is required.")
         url = substitute(fields.get("url") or "http://{target}", fields, config)
         command = ["gobuster", tool.get("mode") or "dir", "-u", url, "-w", wordlist]
+        try:
+            command.extend(engine.gobuster_extension_args(
+                tool.get("mode") or "dir",
+                fields.get("extensions") or "",
+            ))
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
         return command + extra_parts
 
     if kind == "template":
@@ -1621,12 +1628,22 @@ class Handler(BaseHTTPRequestHandler):
                     "current_lab": STATE["workspace"].name if STATE["workspace"] else None,
                     "os_name": os.name,
                     "block_unapproved_labs": bool(config.get("block_unapproved_labs")),
+                    "lab_check_enabled": release_info.lab_check_enabled(),
                 })
                 return
             if path == "/api/release":
                 self._json(release_info.update_status())
                 return
             if path == "/api/lab-check":
+                if not release_info.lab_check_enabled():
+                    self._json({
+                        "ok": False,
+                        "enabled": False,
+                        "shelved": True,
+                        "names": [],
+                        "message": "Lab check is not part of this release.",
+                    })
+                    return
                 name = (query.get("name") or [""])[0]
                 if not name:
                     payload = release_info.lab_names()
@@ -1743,6 +1760,9 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if path == "/api/config/block":
+                if not release_info.lab_check_enabled():
+                    self._json({"ok": True, "block_unapproved_labs": False, "shelved": True})
+                    return
                 current = dict(STATE["config"] or {})
                 current["block_unapproved_labs"] = bool(data.get("block_unapproved_labs"))
                 save_config(STATE["config_path"], current)
@@ -1774,33 +1794,37 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 config.pop("lab_folder", None)
                 destination = engine.workspace_from_config(config)
-                checked = release_info.check_lab(config["machine_name"])
-                acknowledge = bool(data.get("acknowledge_unapproved"))
-                if (
-                    not acknowledge
-                    and not Path(destination).exists()
-                    and config.get("block_unapproved_labs")
-                    and checked.get("reachable")
-                    and checked.get("status") == "rejected"
-                ):
-                    self._json({
-                        "error": checked.get("message") or "That lab is not approved.",
-                        "needs_ack": True,
-                        "headline": checked.get("headline") or "",
-                        "message": checked.get("message") or "",
-                    }, 400)
-                    return
+                checked = {}
+                if release_info.lab_check_enabled():
+                    checked = release_info.check_lab(config["machine_name"])
+                    acknowledge = bool(data.get("acknowledge_unapproved"))
+                    if (
+                        not acknowledge
+                        and not Path(destination).exists()
+                        and config.get("block_unapproved_labs")
+                        and checked.get("reachable")
+                        and checked.get("status") == "rejected"
+                    ):
+                        self._json({
+                            "error": checked.get("message") or "That lab is not approved.",
+                            "needs_ack": True,
+                            "headline": checked.get("headline") or "",
+                            "message": checked.get("message") or "",
+                        }, 400)
+                        return
                 save_config(STATE["config_path"], config)
                 apply_config(config, STATE["config_path"])
                 STATE["session_ready"].set()
-                self._json({
+                payload = {
                     "ok": True,
                     "workspace": str(STATE["workspace"]),
-                    "lab_check": {
+                }
+                if release_info.lab_check_enabled():
+                    payload["lab_check"] = {
                         "status": checked.get("status") or "",
                         "message": checked.get("message") or "",
-                    },
-                })
+                    }
+                self._json(payload)
                 return
 
             if path == "/api/lab/target":

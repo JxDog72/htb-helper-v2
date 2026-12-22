@@ -60,7 +60,7 @@
       <div><dt>Target</dt><dd id="meta-target">—</dd></div>
       <div><dt>Port</dt><dd id="meta-port">—</dd></div>
       <div><dt>Session</dt><dd id="meta-session">idle</dd></div>
-      <div><dt>Lab</dt><dd id="meta-approval">—</dd></div>
+      <div id="meta-lab-wrap" class="hidden"><dt>Lab</dt><dd id="meta-approval">—</dd></div>
     </dl>
     <div class="top-actions">
       <div class="menu" id="session-menu">
@@ -96,7 +96,7 @@
       <button data-tab="help" class="rail-btn">Help</button>
       <button data-tab="lab" class="rail-btn">Lab-Config</button>
       <button data-tab="settings" class="rail-btn">Settings</button>
-      <button data-tab="checklab" class="rail-btn rail-check">Check Lab</button>
+      <button data-tab="checklab" class="rail-btn rail-check hidden">Check Lab</button>
     </nav>
 
     <main>
@@ -371,10 +371,9 @@
           <pre class="syntax">fuser -k 8765/tcp</pre>
           <p><kbd>Ctrl</kbd>+<kbd>C</kbd> during a scan (ping, nmap, tracert) should stop <em>that command</em>, not the helper. On Windows, <kbd>Ctrl</kbd>+<kbd>C</kbd> twice quickly exits the logged shell if it is stuck. If the GUI dies too, just start <code>./htb</code> / <code>.\htb.cmd</code> again.</p>
 
-          <h3>Version and lab list</h3>
+          <h3>Version</h3>
           <p>Students stay on <code>main</code>. When a newer release exists, the terminal and Status tell you, and give a <code>git pull --ff-only</code> command. <code>./htb --no-update-check</code> skips that lookup.</p>
           <p>A <code>dev</code> checkout says <code>Dev build</code> and the latest student release. It does not ask you to update over your test copy.</p>
-          <p><strong>Check Lab</strong> (under Settings) is green when the open lab is approved. If the lab is not approved, that tab stays red and shows a warning. If the name is not on the list, the warning is orange and says to reach out to the Team Lead. That tab stays orange while the lab is open. The header beside Session matches the open lab. Creating that lab asks you to acknowledge the warning, then opens the workspace. The approved list shows each lab's field (AI, ICS, or General) and difficulty.</p>
 
           <h3>First install (Parrot / Kali)</h3>
           <pre class="syntax">git clone https://github.com/JxDog72/htb-helper-v2.git
@@ -433,7 +432,7 @@ git pull
           <p>Encrypted <strong>7z is not SCP</strong>. Create it on Status, then share with <a href="https://wormhole.app" target="_blank" rel="noopener">wormhole.app</a> for one download. Own VM: shared folder or drag-and-drop.</p>
 
           <h3>Tools IP / port stuck?</h3>
-          <p>Lab identity is only the default. On the Tools form, change <strong>Target IP</strong> and <strong>Port</strong> for that run. Every nmap button includes <code>-Pn</code> (skip host discovery) because HTB boxes often drop ICMP — without it nmap says the host is down and scans nothing. <strong>Nmap all TCP ports</strong> is <code>nmap -Pn -p- -sV</code> and ignores the assigned lab port. Wordlist tools (gobuster, ffuf, feroxbuster, SQLi/XSS fuzz) use a dropdown of lists installed on the box. <strong>Send to terminal</strong> types the command into the logged shell. <strong>Run and capture</strong> runs it from the GUI (output is also appended to session.log). Custom: type the command in the Command box only.</p>
+          <p>Lab identity is only the default. On the Tools form, change <strong>Target IP</strong> and <strong>Port</strong> for that run. Every nmap button includes <code>-Pn</code> (skip host discovery) because HTB boxes often drop ICMP — without it nmap says the host is down and scans nothing. <strong>Nmap all TCP ports</strong> is <code>nmap -Pn -p- -sV</code> and ignores the assigned lab port. Wordlist tools (gobuster, ffuf, feroxbuster, SQLi/XSS fuzz) use a dropdown of lists installed on the box. <strong>Gobuster dir</strong> has an optional <strong>Extensions</strong> box (<code>.db,.txt,.html</code> or <code>db, txt, html</code>). That becomes <code>-x .db,.txt,.html</code>. Leave it blank and the command has no <code>-x</code>. CLI option 4 asks the same question in directory mode. <strong>Send to terminal</strong> types the command into the logged shell. <strong>Run and capture</strong> runs it from the GUI (output is also appended to session.log). Custom: type the command in the Command box only.</p>
 
           <h3>Nmap files</h3>
           <p>Each helper nmap run keeps a streamed <code>.txt</code> and nmap’s own <code>.nmap</code>. No xml/gnmap. Flags like <code>-Pn</code>, <code>-sC</code>, <code>-sS</code>, <code>-A</code>, and <code>--script vuln</code> are on the Tools tab and explained under Tool Info → Network.</p>
@@ -561,6 +560,6 @@ git pull
       </section>
     </main>
   </div>
-  <script src="/app.js?v=47"></script>
+  <script src="/app.js?v=50"></script>
 </body>
 </html>

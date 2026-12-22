@@ -3,6 +3,10 @@
 Stdlib only. No API keys. Never contacts Hack The Box.
 The lab list is the public JSON on main. A failed download does not
 block the student, and this module never deletes lab files.
+
+The in-app lab checker is shelved: LAB_CHECK_ENABLED stays False so the
+UI, CLI session header, and lab-create path do not show or run it. The
+list in labs/ and the lookup functions below stay in place.
 """
 
 from __future__ import annotations
@@ -29,7 +33,14 @@ NET_TIMEOUT = 3.0
 
 SKIP_NETWORK = False
 
+# Shelved for now. Set True to show and run the lab checker again.
+LAB_CHECK_ENABLED = False
+
 _lab_cache = {"data": None, "source": ""}
+
+
+def lab_check_enabled():
+    return bool(LAB_CHECK_ENABLED)
 
 
 def _read_version_file():
@@ -127,7 +138,7 @@ def _fetch_json(url):
         url,
         headers={
             "User-Agent": "htb-helper",
-            "Accept": "application/vnd.github+json",
+            "Accept": "application/json",
         },
     )
     with urllib.request.urlopen(request, timeout=NET_TIMEOUT) as response:
@@ -464,7 +475,7 @@ def session_header_extra():
         where = "no git"
     lines = [f"Helper: v{APP_VERSION} ({where})"]
     machine = configured_machine_name()
-    if machine:
+    if machine and lab_check_enabled():
         try:
             checked = check_lab(machine)
             lines.append(f"Lab check ({machine}): {checked.get('message')}")

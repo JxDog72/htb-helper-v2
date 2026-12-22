@@ -1,5 +1,5 @@
 {
-  "last_checked": "2026-10-27",
+  "last_checked": "2026-11-13",
   "labs": [
     {
       "name": "CosmicCorruption",
@@ -27,7 +27,9 @@
     },
     {
       "name": "OpRedHorizon-GNU Day",
-      "aliases": ["OpRedHorizon GNU Day"],
+      "aliases": [
+        "OpRedHorizon GNU Day"
+      ],
       "type": "Challenge",
       "category": "Offensive",
       "difficulty": "Easy",
@@ -171,7 +173,9 @@
     },
     {
       "name": "BlueTide Marine",
-      "aliases": ["BlueTide"],
+      "aliases": [
+        "BlueTide"
+      ],
       "type": "Challenge",
       "category": "Offensive",
       "difficulty": "Easy",
@@ -219,7 +223,9 @@
     },
     {
       "name": "OpRedHorizon-Nemesis",
-      "aliases": ["OpRedHorizon Nemesis"],
+      "aliases": [
+        "OpRedHorizon Nemesis"
+      ],
       "type": "Machine",
       "category": "Offensive",
       "difficulty": "Medium",
@@ -272,9 +278,9 @@
       "category": "Defensive",
       "difficulty": "Medium",
       "field": "General",
-      "status": "approved",
-      "posted": "",
-      "notes": "",
+      "status": "rejected",
+      "posted": "Nov 8, 2026",
+      "notes": "Public writeup 11/08/2026",
       "description": "Reverse engineer a malicious Windows DLL loader"
     },
     {
@@ -338,6 +344,211 @@
       "description": "Membership inference attack on a black-box latent diffusion model"
     },
     {
+      "name": "GuestofHonor",
+      "aliases": [
+        "Guest of Honor"
+      ],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "V-Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "Enterprise",
+      "description": "Investigate a Microsoft Entra ID compromise in Microsoft Sentinel using KQL"
+    },
+    {
+      "name": "PurpleKnight",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Practice remediating Active Directory account and credential findings"
+    },
+    {
+      "name": "ShellForSell",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Linux WordPress and MySQL web-forensics investigation"
+    },
+    {
+      "name": "OpGiltDoctrine-DIY",
+      "aliases": [
+        "OpGiltDoctrine DIY",
+        "DIY"
+      ],
+      "type": "Machine",
+      "category": "Offensive",
+      "difficulty": "Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "Enterprise",
+      "description": "Escape a restricted Linux kiosk and escalate through a vulnerable system service"
+    },
+    {
+      "name": "RePress",
+      "aliases": [],
+      "type": "Machine",
+      "category": "Offensive",
+      "difficulty": "Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Easy offensive Machine"
+    },
+    {
+      "name": "OpGiltDoctrine-Grandfathered In",
+      "aliases": [
+        "OpGiltDoctrine Grandfathered In",
+        "Grandfathered In"
+      ],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Easy",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "Enterprise",
+      "description": "Reverse engineer a legacy authentication service for an admin portal"
+    },
+    {
+      "name": "CVenom",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Medium",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Medium defensive Sherlock"
+    },
+    {
+      "name": "Chameleon",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Medium",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Windows DFIR using KAPE, Event Logs, and web artifacts"
+    },
+    {
+      "name": "GroundControl",
+      "aliases": [],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Medium",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Medium offensive Challenge"
+    },
+    {
+      "name": "NestGuard Breach",
+      "aliases": [
+        "NestGuard"
+      ],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Medium",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Medium offensive Challenge"
+    },
+    {
+      "name": "Frosted",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Hard defensive Sherlock"
+    },
+    {
+      "name": "PhantomBundle",
+      "aliases": [],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Hard defensive Sherlock"
+    },
+    {
+      "name": "OpGiltDoctrine-Caffeine Rush",
+      "aliases": [
+        "OpGiltDoctrine Caffeine Rush",
+        "Caffeine Rush"
+      ],
+      "type": "Sherlock",
+      "category": "Defensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "Enterprise",
+      "description": "Investigate Windows artifacts and AnyDesk activity to reconstruct an attack"
+    },
+    {
+      "name": "Orrery Vault",
+      "aliases": [],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Hard coding challenge"
+    },
+    {
+      "name": "Detour",
+      "aliases": [],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Hard offensive Challenge"
+    },
+    {
+      "name": "Halfmask",
+      "aliases": [],
+      "type": "Challenge",
+      "category": "Offensive",
+      "difficulty": "Hard",
+      "field": "General",
+      "status": "approved",
+      "posted": "",
+      "notes": "",
+      "description": "Hard offensive Challenge"
+    },
+    {
       "name": "Fueled",
       "aliases": [],
       "type": "Sherlock",
@@ -375,7 +586,9 @@
     },
     {
       "name": "Invisible Theft",
-      "aliases": ["InvisibleTheft"],
+      "aliases": [
+        "InvisibleTheft"
+      ],
       "type": "",
       "category": "",
       "difficulty": "",
@@ -411,7 +624,10 @@
     },
     {
       "name": "PandorasBox",
-      "aliases": ["Pandora's Box", "Pandoras Box"],
+      "aliases": [
+        "Pandora's Box",
+        "Pandoras Box"
+      ],
       "type": "",
       "category": "",
       "difficulty": "",
@@ -423,7 +639,10 @@
     },
     {
       "name": "OpRedHorizon-Safety Off",
-      "aliases": ["OpRedHorizon Safety Off", "Safety Off"],
+      "aliases": [
+        "OpRedHorizon Safety Off",
+        "Safety Off"
+      ],
       "type": "",
       "category": "",
       "difficulty": "",
@@ -447,7 +666,10 @@
     },
     {
       "name": "Breach (ICS challenge)",
-      "aliases": ["Breach", "HTB-BREACH"],
+      "aliases": [
+        "Breach",
+        "HTB-BREACH"
+      ],
       "type": "Challenge",
       "category": "Offensive",
       "difficulty": "",
@@ -459,7 +681,9 @@
     },
     {
       "name": "Loyalty Survey",
-      "aliases": ["LoyaltySurvey"],
+      "aliases": [
+        "LoyaltySurvey"
+      ],
       "type": "",
       "category": "",
       "difficulty": "",
@@ -471,7 +695,9 @@
     },
     {
       "name": "Sneak Peek",
-      "aliases": ["SneakPeek"],
+      "aliases": [
+        "SneakPeek"
+      ],
       "type": "",
       "category": "",
       "difficulty": "",
@@ -543,7 +769,10 @@
     },
     {
       "name": "Academy Network Enumeration with Nmap labs",
-      "aliases": ["Network Enumeration with Nmap", "Academy Network Enumeration with Nmap"],
+      "aliases": [
+        "Network Enumeration with Nmap",
+        "Academy Network Enumeration with Nmap"
+      ],
       "type": "Academy",
       "category": "",
       "difficulty": "",

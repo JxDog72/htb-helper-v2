@@ -60,6 +60,7 @@
     lastOutFile: "",
     osName: "",
     openLabKey: "",
+    labCheckEnabled: false,
   };
 
   const THEME_SWATCH = {
@@ -325,7 +326,16 @@
     return data;
   }
 
+  function applyLabCheckChrome() {
+    const on = !!state.labCheckEnabled;
+    const rail = document.querySelector(".rail-btn.rail-check");
+    const wrap = $("meta-lab-wrap");
+    if (rail) rail.classList.toggle("hidden", !on);
+    if (wrap) wrap.classList.toggle("hidden", !on);
+  }
+
   function setTab(name) {
+    if (name === "checklab" && !state.labCheckEnabled) name = "help";
     TABS.forEach((tab) => {
       $(`tab-${tab}`).classList.toggle("active", tab === name);
       document.querySelector(`[data-tab="${tab}"]`).classList.toggle("active", tab === name);
@@ -435,7 +445,9 @@
     $("meta-machine").textContent = (data.config && data.config.machine_name) || "—";
     $("meta-target").textContent = (data.config && data.config.target_ip) || "—";
     $("meta-port").textContent = (data.config && data.config.target_port) || "—";
-    syncOpenLabMark((data.config && data.config.machine_name) || "");
+    state.labCheckEnabled = !!data.lab_check_enabled;
+    applyLabCheckChrome();
+    if (state.labCheckEnabled) syncOpenLabMark((data.config && data.config.machine_name) || "");
 
     let sessionLabel = "idle";
     if (data.session_active && data.session_paused) sessionLabel = "PAUSED";
@@ -460,7 +472,7 @@
     await loadNotes();
     await loadReport();
     const name = (checkName || "").trim();
-    if (name && name !== "—") {
+    if (state.labCheckEnabled && name && name !== "—") {
       await showLabCheck(name);
       return;
     }
@@ -827,7 +839,8 @@
         }
         return `<label>${escapeHtml(f.label)}${wordlistSelectHtml(lists, def)}</label>`;
       }
-      return `<label>${escapeHtml(f.label)}<input data-field="${escapeHtml(f.name)}" value="${escapeHtml(def)}"></label>`;
+      const placeholder = f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : "";
+      return `<label>${escapeHtml(f.label)}<input data-field="${escapeHtml(f.name)}" value="${escapeHtml(def)}"${placeholder}></label>`;
     }).join("");
     bindWordlistSelect();
     $("tool-out").textContent = "";
@@ -936,6 +949,7 @@
   }
 
   let previewTimer = null;
+  let previewSeq = 0;
   function schedulePreview() {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => previewCommand(true).catch(() => {}), 80);
@@ -953,6 +967,7 @@
   async function previewCommand(force) {
     if (!state.currentTool) return;
     if (state.cmdDirty && !force) return;
+    const seq = ++previewSeq;
     try {
       const data = await api("/api/tools/preview", {
         method: "POST",
@@ -964,6 +979,7 @@
           include_txt: !!($("tool-capture-txt") && $("tool-capture-txt").checked),
         }),
       });
+      if (seq !== previewSeq) return;
       state.applyingPreview = true;
       $("tool-cmd").value = data.command || "";
       $("tool-copy").value = data.copy_command || teeCopy(data.command, data.output_file);
@@ -973,6 +989,10 @@
       state.applyingPreview = false;
       if (force) state.cmdDirty = false;
     } catch (err) {
+      if (seq !== previewSeq) return;
+      state.applyingPreview = true;
+      $("tool-cmd").value = "";
+      $("tool-copy").value = "";
       state.applyingPreview = false;
       $("tool-cmd-preview").textContent = err.message;
     }
@@ -1167,7 +1187,9 @@
           bits.push("Renamed " + data.archives.length + " export archive(s).");
         }
         msgEl.textContent = bits.join(" ");
-        await showLabCheck((data.config && data.config.machine_name) || $("lab-machine").value);
+        if (state.labCheckEnabled) {
+          await showLabCheck((data.config && data.config.machine_name) || $("lab-machine").value);
+        }
       } catch (err) {
         errEl.classList.remove("hidden");
         errEl.textContent = err.message;
@@ -1323,10 +1345,12 @@
       const createBtn = $("btn-create-workspace");
       if (createBtn) createBtn.disabled = true;
       try {
-        const checked = await api("/api/lab-check?name=" + encodeURIComponent(name));
-        if (checked && (checked.tone === "rejected" || checked.tone === "unsure")) {
-          showUnapprovedAck(checked.headline, checked.message, checked.tone);
-          return;
+        if (state.labCheckEnabled) {
+          const checked = await api("/api/lab-check?name=" + encodeURIComponent(name));
+          if (checked && (checked.tone === "rejected" || checked.tone === "unsure")) {
+            showUnapprovedAck(checked.headline, checked.message, checked.tone);
+            return;
+          }
         }
         await postWorkspace(fd, false);
         await chooseLabDone(name);
