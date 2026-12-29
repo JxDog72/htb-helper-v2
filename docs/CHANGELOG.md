@@ -23,6 +23,8 @@
 - Settings → **Safety**: a **Still working?** reminder after no activity in the page or the logged terminals (15 min to 1.5 h, default 30, or off) that shows the save state and last export and can export a ZIP right away; and **Ask before closing or reloading this page** (on by default).
 - A red **HTB Helper isn't responding** bar appears if the helper stops answering (terminal closed, VM disconnected), with **Copy unsaved notes**. It goes away when the helper is back.
 - The example page has the ISL logo, Notes/Report switcher, and numbered labels with a side guide explaining what each part of the sample is for. It follows theme changes from the main tab while open.
+- README rewritten as a friendly guide: ISL banner, badges, quick start, screenshot gallery from a fictional demo lab, a start-to-finish table, and a shortcut list. All the old reference sections are kept further down. Images are in `docs/readme/`.
+- Status: the "Also save a copy in ~/my_data" checkbox no longer stretches across the panel.
 - New `--no-save` (or `--nosave`) start option for testing: the helper works on a temporary copy of `config.json` and your labs, changes nothing in the clone, and deletes the copy when it stops. The header shows **Test · not saved**.
 - Settings → Side menu: move tabs up or down, put them in another group, or hide ones you don't use. Reset menu restores the default. Saved in this browser only.
 - Settings → Corners: Rounded (new default) or Square (classic). Rounded also drops the ruled boxes in the notes timestamp column.

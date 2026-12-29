@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HTB Helper</title>
-  <link rel="stylesheet" href="/app.css?v=35" />
+  <link rel="stylesheet" href="/app.css?v=36" />
   <script>
     try {
       var nosave = document.documentElement.getAttribute("data-nosave") === "1";
@@ -378,7 +378,7 @@
             <h2>Export to your host</h2>
             <p class="lede">The archive opens as two folders: <code>student_machine</code> (logs, screenshots, notes, files_given) and <code>student_machine_report</code>. Saved as <code>student_machine_….zip</code> beside the lab folder. App files in <code>machine_json/</code> stay on the box.</p>
             <button type="button" class="btn copper" id="btn-zip">Create ZIP</button>
-            <label class="check hidden" id="zip-my-data-wrap"><input type="checkbox" id="zip-my-data" checked /> Also save a copy in <code>~/my_data</code>, the folder Pwnbox keeps between instances (50 MB max, no backup)</label>
+            <label class="check hidden" id="zip-my-data-wrap"><input type="checkbox" id="zip-my-data" checked /> <span>Also save a copy in <code>~/my_data</code>, the folder Pwnbox keeps between instances (50 MB max, no backup)</span></label>
             <p id="zip-out" class="quiet"></p>
             <h3>Pwnbox → host (SCP)</h3>
             <p class="lede">From <strong>View instance details</strong> fill hostname and username. Path is filled after <strong>Create ZIP</strong>. Run the command on your <strong>Windows PC</strong>, then enter the instance password. No space after the colon. Encrypted 7z uses wormhole.app, not this SCP box.</p>
