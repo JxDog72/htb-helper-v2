@@ -46,6 +46,8 @@
     defaultCategory: "NONE",
     shape: "rounded",
     menu: null,
+    idleMinutes: 30,
+    warnOnClose: true,
     customColors: DEFAULT_CUSTOM,
   };
   // Side menu: order, group and visibility (Settings → Side menu). Check Lab is managed separately.
@@ -367,6 +369,8 @@
     if ($("set-start-tab")) $("set-start-tab").value = s.startTab;
     if ($("set-notes-view")) $("set-notes-view").value = s.notesView;
     if ($("set-shape")) $("set-shape").value = s.shape === "square" ? "square" : "rounded";
+    if ($("set-idle")) $("set-idle").value = String(Number(s.idleMinutes) || 0);
+    if ($("set-warn-close")) $("set-warn-close").checked = s.warnOnClose !== false;
     if ($("set-category")) $("set-category").value = s.defaultCategory;
     if ($("set-speed-up")) $("set-speed-up").checked = !!s.speedUp;
     if ($("set-log-live")) $("set-log-live").checked = !!s.logLive;
@@ -498,8 +502,24 @@
     return out.join("\n");
   }
 
+  let connFailures = 0;
+  function setConnLost(lost) {
+    const bar = $("conn-bar");
+    if (bar) bar.classList.toggle("hidden", !lost);
+  }
   async function api(path, opts) {
-    const res = await fetch(path, opts);
+    let res;
+    try {
+      res = await fetch(path, opts);
+    } catch (err) {
+      connFailures += 1;
+      if (connFailures >= 2) setConnLost(true);
+      throw new Error("HTB Helper isn't responding. Is its terminal still open?");
+    }
+    if (connFailures) {
+      connFailures = 0;
+      setConnLost(false);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || res.statusText);
@@ -684,6 +704,7 @@
   async function refreshState() {
     const data = await api("/api/state");
     fillLabSelect(data.labs || [], data.current_lab);
+    state.currentLab = data.current_lab || "";
     $("btn-dismiss-setup").classList.toggle("hidden", !data.configured);
     if (state.labChosen) {
       $("setup-overlay").classList.add("hidden");
@@ -2317,9 +2338,14 @@
           saveNotes().catch((err) => alert(err.message));
         }
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") || (e.altKey && !e.ctrlKey && e.code === "KeyN")) {
         e.preventDefault();
         $("btn-stamp").click();
+      }
+      const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable='true']");
+      if (e.key === "?" && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        openHelpAt("h-keys");
       }
       if ((e.ctrlKey || e.metaKey) && e.key >= "1" && e.key <= "9") {
         const tab = visibleTabOrder()[Number(e.key) - 1];
@@ -2375,6 +2401,153 @@
       document.body.classList.add("nosave");
       document.title = "TEST · " + document.title;
     }
+    // ---- Help: find, quick links, contents
+    function openHelpAt(id) {
+      setTab("help");
+      const target = document.getElementById(id);
+      if (!target) return;
+      $("help-search").value = "";
+      filterHelp("");
+      requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "start", behavior: "auto" });
+        target.classList.remove("flash");
+        void target.offsetWidth;
+        target.classList.add("flash");
+      });
+    }
+    function filterHelp(q) {
+      const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      document.querySelectorAll("#tab-help .help-sec").forEach((sec) => {
+        const text = sec.textContent.toLowerCase();
+        const hit = words.every((w) => text.includes(w));
+        sec.classList.toggle("hidden", !hit);
+        if (hit) shown += 1;
+        const link = document.querySelector(`.help-toc a[href="#${sec.id}"]`);
+        if (link) link.parentElement.classList.toggle("hidden", !hit);
+      });
+      document.querySelectorAll("#tab-help .help-group").forEach((g) => {
+        const any = g.querySelector(".help-sec:not(.hidden)");
+        g.classList.toggle("hidden", !any);
+        const link = document.querySelector(`.help-toc a[href="#${g.id}"]`);
+        if (link) link.parentElement.classList.toggle("hidden", !any);
+      });
+      $("help-search-count").textContent = words.length ? (shown ? `${shown} section${shown > 1 ? "s" : ""}` : "No matches. Try another word.") : "";
+      document.querySelector("#tab-help .help-quick").classList.toggle("hidden", words.length > 0);
+    }
+    $("help-search").addEventListener("input", () => filterHelp($("help-search").value));
+    $("tab-help").addEventListener("click", (e) => {
+      const open = e.target.closest("[data-open-tab]");
+      if (open) {
+        e.preventDefault();
+        setTab(open.dataset.openTab);
+        return;
+      }
+      const link = e.target.closest('a[href^="#h"]');
+      if (link) {
+        e.preventDefault();
+        openHelpAt(link.getAttribute("href").slice(1));
+      }
+    });
+
+    // ---- Connection lost: copy what isn't saved yet
+    $("btn-conn-copy").addEventListener("click", async () => {
+      const parts = [];
+      if (state.dirty) parts.push($("notes-editor").value);
+      if (state.reportDirty && $("report-editor")) parts.push($("report-editor").value);
+      const text = parts.length ? parts.join("\n\n----- report -----\n\n") : $("notes-editor").value;
+      try {
+        await navigator.clipboard.writeText(text);
+        $("conn-copy-msg").textContent = "Copied. Paste it somewhere safe.";
+      } catch (err) {
+        $("notes-editor").focus();
+        $("notes-editor").select();
+        $("conn-copy-msg").textContent = "Your notes are selected: press Ctrl+C.";
+      }
+    });
+
+    // ---- Ask before closing or reloading
+    window.addEventListener("beforeunload", (e) => {
+      if (state.dirty) {
+        try {
+          fetch("/api/notes", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: $("notes-editor").value }),
+            keepalive: true,
+          });
+        } catch (err) { /* ignore */ }
+      }
+      if (!state.labChosen || loadSettings().warnOnClose === false) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+
+    // ---- Idle reminder
+    const idle = { last: Date.now(), shown: false, logBytes: null, title: "" };
+    const markActive = () => { if (!idle.shown) idle.last = Date.now(); };
+    ["mousemove", "mousedown", "keydown", "wheel", "touchstart", "input"].forEach((ev) => {
+      document.addEventListener(ev, markActive, { passive: true, capture: true });
+    });
+    function closeIdle() {
+      idle.shown = false;
+      idle.last = Date.now();
+      $("idle-overlay").classList.add("hidden");
+      if (idle.title) document.title = idle.title;
+    }
+    async function showIdle(mins) {
+      idle.shown = true;
+      try { if (state.dirty) await saveNotes(); } catch (err) { /* shown below */ }
+      try { if (state.reportDirty) await saveReport(); } catch (err) { /* ignore */ }
+      const facts = [];
+      facts.push(state.dirty ? "Notes: not saved (the helper may not be reachable)" : "Notes: saved");
+      try {
+        const data = await api("/api/labs/exports");
+        const mine = (data.exports || []).filter((x) => x.slug === state.currentLab);
+        const newest = mine.reduce((m, x) => Math.max(m, x.modified || 0), 0);
+        facts.push("Last export of this lab: " + (newest ? whenWorked(newest) : "never"));
+      } catch (err) { /* ignore */ }
+      $("idle-lede").textContent = `No activity for ${mins >= 60 ? (mins / 60) + (mins === 60 ? " hour" : " hours") : mins + " minutes"}, in this page or your logged terminals.`;
+      $("idle-facts").innerHTML = facts.map((f) => `<li>${escapeHtml(f)}</li>`).join("");
+      $("idle-out").textContent = "";
+      $("idle-overlay").classList.remove("hidden");
+      idle.title = document.title;
+      document.title = "Still working? · " + idle.title;
+      $("btn-idle-ok").focus();
+    }
+    async function checkIdle() {
+      const mins = Number(loadSettings().idleMinutes) || 0;
+      if (!mins || idle.shown || !state.labChosen) return;
+      try {
+        const list = await api("/api/terminals");
+        const total = (list.terminals || []).reduce((n, t) => n + (t.size || 0), 0);
+        if (idle.logBytes !== null && total !== idle.logBytes) idle.last = Date.now();
+        idle.logBytes = total;
+      } catch (err) { /* ignore */ }
+      if (Date.now() - idle.last >= mins * 60000) showIdle(mins);
+    }
+    setInterval(() => checkIdle().catch(() => {}), 30000);
+    $("btn-idle-ok").addEventListener("click", closeIdle);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && idle.shown) closeIdle(); });
+    $("idle-settings").addEventListener("click", (e) => {
+      e.preventDefault();
+      closeIdle();
+      setTab("settings");
+      $("set-idle").focus();
+    });
+    $("btn-idle-export").addEventListener("click", async () => {
+      $("idle-out").textContent = "Exporting…";
+      try {
+        const data = await api("/api/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ copy_my_data: wantsMyData() }),
+        });
+        $("idle-out").textContent = "Saved " + (data.name || data.file || "") + "." + (data.my_data && data.my_data.message ? " " + data.my_data.message : "") + " Copy it off the box too (Status tab).";
+      } catch (err) {
+        $("idle-out").textContent = err.message;
+      }
+    });
     $("menu-editor").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-act]");
       if (!btn || btn.disabled) return;
@@ -2398,6 +2571,8 @@
       ["set-start-tab", "startTab", false],
       ["set-notes-view", "notesView", false],
       ["set-shape", "shape", false],
+      ["set-idle", "idleMinutes", false],
+      ["set-warn-close", "warnOnClose", true],
       ["set-category", "defaultCategory", false],
       ["set-speed-up", "speedUp", true],
       ["set-log-live", "logLive", true],

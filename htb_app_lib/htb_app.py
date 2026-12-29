@@ -2814,7 +2814,7 @@ def print_banner(url: str):
     print(" Keep this terminal. Everything you type after logging starts")
     print(" is captured. Use the browser for markdown notes and tools.")
     print()
-    print(" GUI keys:  Ctrl+S save   Ctrl+N stamp   Ctrl+1–8 tabs")
+    print(" GUI keys:  Ctrl+S save   Alt+N stamp   Ctrl+1–9 tabs   ? shortcuts")
     print("=" * 60)
 
 

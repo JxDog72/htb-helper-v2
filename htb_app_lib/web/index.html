@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HTB Helper</title>
-  <link rel="stylesheet" href="/app.css?v=34" />
+  <link rel="stylesheet" href="/app.css?v=35" />
   <script>
     try {
       var nosave = document.documentElement.getAttribute("data-nosave") === "1";
@@ -72,6 +72,29 @@
         <button type="submit" class="btn copper" id="btn-create-workspace">Create workspace</button>
       </form>
       <button type="button" class="btn ghost hidden" id="btn-dismiss-setup">Stay on current lab</button>
+    </div>
+  </div>
+
+  <div class="conn-bar hidden" id="conn-bar" role="alert">
+    <strong>HTB Helper isn't responding.</strong>
+    <span>Its terminal may be closed or the VM lost its connection. Unsaved notes are still in this page.</span>
+    <button type="button" class="btn ghost" id="btn-conn-copy">Copy unsaved notes</button>
+    <span class="quiet" id="conn-copy-msg"></span>
+  </div>
+
+  <div id="idle-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="idle-title">
+    <div class="setup-card idle-card">
+      <p class="kicker">Reminder</p>
+      <h1 id="idle-title">Still working?</h1>
+      <p class="lede" id="idle-lede">No activity for a while, in this page or your logged terminals.</p>
+      <ul class="idle-facts" id="idle-facts"></ul>
+      <p class="idle-warn">If this VM shuts down or times out, work that isn't exported can be lost.</p>
+      <div class="row wrap">
+        <button type="button" class="btn copper" id="btn-idle-export">Export ZIP now</button>
+        <button type="button" class="btn ghost" id="btn-idle-ok">I'm still here</button>
+      </div>
+      <p class="quiet" id="idle-out" aria-live="polite"></p>
+      <p class="quiet"><a href="#" id="idle-settings">Change or turn off this reminder</a></p>
     </div>
   </div>
 
@@ -408,7 +431,23 @@
       <section id="tab-help" class="tab">
         <article class="help-page">
           <h2>Help</h2>
-
+          <div class="help-find">
+            <label for="help-search">Find in Help</label>
+            <input type="search" id="help-search" placeholder="export, stop, IP, terminal…" autocomplete="off" />
+            <span class="quiet" id="help-search-count" aria-live="polite"></span>
+          </div>
+          <nav class="help-quick" aria-label="Quick links">
+            <h3 class="help-quick-title">I need to…</h3>
+            <div class="quick-grid"><div class="quick-card"><a href="#h-switch">Start or switch a lab</a><span>Your labs, Switch lab ▾</span></div><div class="quick-card"><a href="#h-stamp">Take notes and stamp steps</a><span>[HH:MM] [STEP] at the cursor</span><button type="button" class="quick-open" data-open-tab="notes">Open</button></div><div class="quick-card"><a href="#h-tools-ip">Run a tool on the target</a><span>Tools, IP and port per run</span><button type="button" class="quick-open" data-open-tab="tools">Open</button></div><div class="quick-card"><a href="#h-shots">Capture a milestone screenshot</a><span>Recon, foothold, flags…</span><button type="button" class="quick-open" data-open-tab="status">Open</button></div><div class="quick-card"><a href="#h-report">Write the report</a><span>Template, E-IDs, findings</span><button type="button" class="quick-open" data-open-tab="report">Open</button></div><div class="quick-card"><a href="#h-export">Export and copy it off the box</a><span>ZIP or 7z, SCP, wormhole</span><button type="button" class="quick-open" data-open-tab="status">Open</button></div><div class="quick-card"><a href="#h-continue">Continue on a new Pwnbox</a><span>Restore from your ZIP</span></div><div class="quick-card"><a href="#h-logs">Reopen a closed terminal</a><span>Same log, new window</span><button type="button" class="quick-open" data-open-tab="logs">Open</button></div><div class="quick-card"><a href="#h-rename">Fix a wrong IP, name or port</a><span>Lab details</span><button type="button" class="quick-open" data-open-tab="lab">Open</button></div><div class="quick-card"><a href="#h-submit">Check before you submit</a><span>Checklist</span></div><div class="quick-card"><a href="#h-keys">Keyboard shortcuts</a><span>Save, stamp, switch tabs</span></div><div class="quick-card"><a href="#h-stop">Stop the helper</a><span>exit, then Ctrl+C</span></div></div>
+          </nav>
+          <div class="help-layout">
+            <nav class="help-toc" aria-label="Help contents">
+              <details open><summary>Contents</summary><ul><li><a class="toc-group" href="#hg-start">Get started</a><ul><li><a href="#h-parts">GUI, logged terminal, or CLI?</a></li><li><a href="#h-install">First install (Parrot / Kali)</a></li><li><a href="#h-start-linux">Start commands (Linux)</a></li><li><a href="#h-start-win">Start commands (Windows)</a></li><li><a href="#h-testmode">Try it without saving (--no-save)</a></li><li><a href="#h-stop">How do I stop?</a></li><li><a href="#h-keys">Keyboard shortcuts</a></li></ul></li><li><a class="toc-group" href="#hg-work">While you work</a><ul><li><a href="#h-stamp">Stamp a step</a></li><li><a href="#h-notes">Notes: Split / Write / Nice view</a></li><li><a href="#h-logs">Logs</a></li><li><a href="#h-pause">Pause / resume session logging</a></li><li><a href="#h-tools-ip">Tools IP / port stuck?</a></li><li><a href="#h-nmap">Nmap files</a></li><li><a href="#h-xss">XSS / SQL injection</a></li><li><a href="#h-ctf">CTF tab</a></li><li><a href="#h-shots">Milestone screenshots</a></li><li><a href="#h-eid">E-ID</a></li><li><a href="#h-report">Report tab</a></li><li><a href="#h-validation">Validation [WARN] user_flag</a></li></ul></li><li><a class="toc-group" href="#hg-labs">Labs, saving and exporting</a><ul><li><a href="#h-where">Where is my work?</a></li><li><a href="#h-switch">Switch lab / no identity prompt</a></li><li><a href="#h-nextday">Starting again the next day?</a></li><li><a href="#h-rename">Rename a machine</a></li><li><a href="#h-export">Export ZIP / 7z and copy off Pwnbox</a></li><li><a href="#h-continue">Continue on a new Pwnbox</a></li><li><a href="#h-idle">Idle reminder and closing warning</a></li><li><a href="#h-submit">Before you submit</a></li></ul></li><li><a class="toc-group" href="#hg-fix">Updates and troubleshooting</a><ul><li><a href="#h-version">Version</a></li><li><a href="#h-update">Update to the latest</a></li><li><a href="#h-bootstrap">What is bootstrap / --no-bootstrap?</a></li><li><a href="#h-noresponse">"HTB Helper isn't responding"</a></li></ul></li></ul></details>
+            </nav>
+            <div class="help-body">
+        <section class="help-group" id="hg-start">
+          <h2 class="help-group-title">Get started</h2>
+          <section class="help-sec" id="h-parts">
           <h3>GUI, logged terminal, or CLI?</h3>
           <table class="help-table">
             <thead><tr><th scope="col">Part</th><th scope="col">What it is for</th></tr></thead>
@@ -420,30 +459,16 @@
               <tr><td><strong>CLI</strong> (<code>./htb --cli</code>)</td><td>The same capture engine as a numbered menu, with no browser. Use it when the browser is slow or missing on Pwnbox, or for option 14 (rename the lab, switch labs, or start a new one).</td></tr>
             </tbody>
           </table>
-
-          <h3>How do I stop?</h3>
-          <ol>
-            <li>In the <strong>logged terminal</strong> type <code>exit</code> (ends <code>session.log</code>).</li>
-            <li>Then <kbd>Ctrl</kbd>+<kbd>C</kbd> in that same terminal to stop the GUI.</li>
-          </ol>
-          <p>Start from a terminal with <code>./htb</code> or <code>.\htb.cmd</code>. That window is how you stop it. On Windows, <kbd>Ctrl</kbd>+<kbd>C</kbd> in the <code>htb.cmd</code> window (or closing that window) stops the page.</p>
-          <p>If you clicked the <code>htb</code> file in the file manager, there is no window for <kbd>Ctrl</kbd>+<kbd>C</kbd> and <code>http://127.0.0.1:8765/</code> stays up. On Linux, open any terminal and run:</p>
-          <pre class="syntax">pkill -f htb_app.py</pre>
-          <p>Refresh the browser. If the page does not load, the helper is stopped. The port can be 8765–8784. If the address bar shows a different port, stop that one:</p>
-          <pre class="syntax">fuser -k 8765/tcp</pre>
-          <p><kbd>Ctrl</kbd>+<kbd>C</kbd> during a scan (ping, nmap, tracert) should stop <em>that command</em>, not the helper. On Windows, <kbd>Ctrl</kbd>+<kbd>C</kbd> twice quickly exits the logged shell if it is stuck. If the GUI dies too, just start <code>./htb</code> / <code>.\htb.cmd</code> again.</p>
-
-          <h3>Version</h3>
-          <p>Students stay on <code>main</code>. When a newer release exists, the terminal and Status tell you, and give a <code>git pull --ff-only</code> command. <code>./htb --no-update-check</code> skips that lookup.</p>
-          <p>A <code>dev</code> checkout says <code>Dev build</code> and the latest student release. It does not ask you to update over your test copy.</p>
-
+          </section>
+          <section class="help-sec" id="h-install">
           <h3>First install (Parrot / Kali)</h3>
           <pre class="syntax">git clone https://github.com/JxDog72/htb-helper-v2.git
 cd htb-helper-v2
 chmod +x install.sh htb
 ./install.sh
 ./htb</pre>
-
+          </section>
+          <section class="help-sec" id="h-start-linux">
           <h3>Start commands (Linux)</h3>
           <pre class="syntax">cd htb-helper-v2
 chmod +x htb install.sh   # if ./htb says Permission denied — do NOT sudo
@@ -457,7 +482,8 @@ python3 htb_app_lib/htb_app.py
 python3 htb_app_lib/htb_helper.py</pre>
           <p>Default GUI port is <code>8765</code>. Override with <code>./htb --port 9000</code>. Then open <code>http://127.0.0.1:9000/</code>.</p>
           <p>GUI: <code>http://127.0.0.1:8765/</code>. After lab identity is set, <code>./htb</code> turns <strong>this</strong> terminal into the logged session.</p>
-
+          </section>
+          <section class="help-sec" id="h-start-win">
           <h3>Start commands (Windows)</h3>
           <pre class="syntax">cd htb-helper-v2
 .\install.ps1
@@ -468,63 +494,167 @@ python3 htb_app_lib/htb_helper.py</pre>
 .\htb.cmd --port 9000
 python htb_app_lib\htb_app.py</pre>
           <p>On Windows, <code>.\htb.cmd</code> keeps the first window for the GUI and opens a second window titled <strong>HTB Helper — type here (session.log)</strong>. Type lab commands in that second window (not in a third untitled cmd). Close extra cmd windows if they appear empty.</p>
-
+          </section>
+          <section class="help-sec" id="h-testmode">
+          <h3>Try it without saving (--no-save)</h3>
+          <p>Add <code>--no-save</code> (or <code>--nosave</code>) to any start command, for example <code>./htb --gui-only --no-save</code>. The helper copies <code>config.json</code> and your labs (up to 200 MB) into a temporary folder and works there. Nothing in the helper folder changes, update checks are skipped, and settings changes last only until the tab closes. The header shows <strong>Test · not saved</strong>. The copy is deleted when you stop. Never use it for a real lab.</p>
+          </section>
+          <section class="help-sec" id="h-stop">
+          <h3>How do I stop?</h3>
+          <ol>
+            <li>In the <strong>logged terminal</strong> type <code>exit</code> (ends <code>session.log</code>).</li>
+            <li>Then <kbd>Ctrl</kbd>+<kbd>C</kbd> in that same terminal to stop the GUI.</li>
+          </ol>
+          <p>Start from a terminal with <code>./htb</code> or <code>.\htb.cmd</code>. That window is how you stop it. On Windows, <kbd>Ctrl</kbd>+<kbd>C</kbd> in the <code>htb.cmd</code> window (or closing that window) stops the page.</p>
+          <p>If you clicked the <code>htb</code> file in the file manager, there is no window for <kbd>Ctrl</kbd>+<kbd>C</kbd> and <code>http://127.0.0.1:8765/</code> stays up. On Linux, open any terminal and run:</p>
+          <pre class="syntax">pkill -f htb_app.py</pre>
+          <p>Refresh the browser. If the page does not load, the helper is stopped. The port can be 8765–8784. If the address bar shows a different port, stop that one:</p>
+          <pre class="syntax">fuser -k 8765/tcp</pre>
+          <p><kbd>Ctrl</kbd>+<kbd>C</kbd> during a scan (ping, nmap, tracert) should stop <em>that command</em>, not the helper. On Windows, <kbd>Ctrl</kbd>+<kbd>C</kbd> twice quickly exits the logged shell if it is stuck. If the GUI dies too, just start <code>./htb</code> / <code>.\htb.cmd</code> again.</p>
+          </section>
+          <section class="help-sec" id="h-keys">
+          <h3>Keyboard shortcuts</h3>
+          <table class="help-table keys-table">
+            <thead><tr><th scope="col">Keys</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save notes (or the report, when the Report tab is open). Both also save by themselves every few seconds.</td></tr>
+              <tr><td><kbd>Alt</kbd>+<kbd>N</kbd></td><td>Stamp the time with the selected step, at the cursor. <kbd>Ctrl</kbd>+<kbd>N</kbd> does the same where the browser allows it.</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>9</kbd></td><td>Open the 1st to 9th tab, in the order the side menu shows them.</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Quick add: append the line to notes.md.</td></tr>
+              <tr><td><kbd>Tab</kbd></td><td>In the notes or report editor: indent by 4 spaces.</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>With a screenshot copied: paste it into notes or the report (saved as an image file in the lab).</td></tr>
+              <tr><td><kbd>?</kbd></td><td>When you're not typing in a box: open Help at this list.</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Close the Switch lab menu or the idle reminder.</td></tr>
+            </tbody>
+          </table>
+          <p class="quiet">Browsers keep some keys for themselves: <kbd>Ctrl</kbd>+<kbd>N</kbd> usually opens a new window, and <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> can switch browser tabs instead. If that happens, use <kbd>Alt</kbd>+<kbd>N</kbd> or the buttons.</p>
+          </section>
+        </section>
+        <section class="help-group" id="hg-work">
+          <h2 class="help-group-title">While you work</h2>
+          <section class="help-sec" id="h-stamp">
+          <h3>Stamp a step</h3>
+          <p>Click a step at the top of Notes (<strong>RECON</strong>, <strong>ENUMERATION</strong>, <strong>FINDING</strong>, <strong>DEAD END</strong>, …) to put <code>[HH:MM] [STEP]</code> into your notes on its own line, where your cursor is, or at the end if you haven't clicked into the notes yet. The cursor waits right after it, so just type what you did. <strong>Time only</strong> stamps the time without a step. <strong>Stamp time</strong> and <kbd>Alt</kbd>+<kbd>N</kbd> use the step you picked last.</p>
+          <p>While <strong>Quick add</strong> has text in it, clicking a step only picks the tag for that line; <strong>Append to notes.md</strong> then adds it at the end with the time. The times in the narrow column left of the editor jump to their note.</p>
+          </section>
+          <section class="help-sec" id="h-notes">
+          <h3>Notes: Split / Write / Nice view</h3>
+          <p><strong>Split</strong> is raw markdown on the left and preview on the right. <strong>Write</strong> is the editor only. <strong>Nice view</strong> is the formatted preview (read-only) after you finish writing. Switch back to Write to edit again.</p>
+          </section>
+          <section class="help-sec" id="h-logs">
+          <h3>Logs</h3>
+          <p>Header <strong>Speed up</strong> (Pwnbox): skips the 2.5s header refresh and, if Logs live view is on, only fetches new log bytes. <strong>New terminal</strong> opens another captured shell in the lab folder as <code>terminal2_session.log</code>, <code>terminal3_session.log</code>, … The original <code>./htb</code> shell stays <code>session.log</code>.</p>
+          <p><strong>Terminals in this lab</strong> shows each terminal log as open (green) or closed. If you close a terminal by accident, whatever was running in it stops, but its log is kept. <strong>Reopen</strong> opens a new window that keeps writing to the same log under a "Reopened" line; nothing earlier in the log changes. An open terminal can't be reopened, so two shells never write to one log.</p>
+          </section>
+          <section class="help-sec" id="h-pause">
+          <h3>Pause / resume session logging</h3>
+          <p>Header → <strong>Session ▾</strong> → Pause or Resume. The terminal still works while paused; commands are not written to <code>session.log</code> until you resume. Requires <code>./htb</code> (not <code>--gui-only</code>).</p>
+          </section>
+          <section class="help-sec" id="h-tools-ip">
+          <h3>Tools IP / port stuck?</h3>
+          <p>Lab identity is only the default. On the Tools form, change <strong>Target IP</strong> and <strong>Port</strong> for that run. Every nmap button includes <code>-Pn</code> (skip host discovery) because HTB boxes often drop ICMP — without it nmap says the host is down and scans nothing. <strong>Nmap all TCP ports</strong> is <code>nmap -Pn -p- -sV</code> and ignores the assigned lab port. Wordlist tools (gobuster, ffuf, feroxbuster, SQLi/XSS fuzz) use a dropdown of lists installed on the box. <strong>Gobuster dir</strong> has an optional <strong>Extensions</strong> box (<code>.db,.txt,.html</code> or <code>db, txt, html</code>). That becomes <code>-x .db,.txt,.html</code>. Leave it blank and the command has no <code>-x</code>. CLI option 4 asks the same question in directory mode. <strong>Send to terminal</strong> types the command into the logged shell. <strong>Run and capture</strong> runs it from the GUI (output is also appended to session.log). Custom: type the command in the Command box only.</p>
+          </section>
+          <section class="help-sec" id="h-nmap">
+          <h3>Nmap files</h3>
+          <p>Each helper nmap run keeps a streamed <code>.txt</code> and nmap’s own <code>.nmap</code>. No xml/gnmap. Flags like <code>-Pn</code>, <code>-sC</code>, <code>-sS</code>, <code>-A</code>, and <code>--script vuln</code> are on the Tools tab and explained under Tool Info → Network.</p>
+          </section>
+          <section class="help-sec" id="h-xss">
+          <h3>XSS / SQL injection</h3>
+          <p>Tools tab category <strong>6. XSS / SQL injection</strong> has sqlmap, ffuf wordlist fuzz, curl probes, and dalfox. Tool Info has the cheat sheet (error/boolean/UNION/time-based SQLi, reflected/stored/DOM XSS). Check <strong>Include tool use in notes.md</strong> then pick whether to stamp the full command and/or the parser summary.</p>
+          </section>
+          <section class="help-sec" id="h-ctf">
+          <h3>CTF tab</h3>
+          <p>Left menu, under Reference. Event-style cheat sheets (crypto, cracking, logs, enum, scanning, traffic, web, OSINT, forensics, reverse/pwn, stego, privilege escalation). Tool Info stays the HTB lab tool reference (nmap, gobuster, ICS, …).</p>
+          </section>
+          <section class="help-sec" id="h-shots">
+          <h3>Milestone screenshots</h3>
+          <p><strong>Status → Capture milestone screenshot</strong>: pick the milestone (initial reconnaissance, initial foothold, vulnerability evidence, privilege escalation, user flag, root/admin flag), add a short description, and press <strong>Capture screenshot</strong>. A 3-second countdown lets you switch to the window you want. The picture goes into <code>screenshots/</code>, a line is stamped in your notes, and the milestone is marked done for Validate. Same as <code>./htb --cli</code> option 8.</p>
+          </section>
+          <section class="help-sec" id="h-eid">
+          <h3>E-ID</h3>
+          <p><strong>E-001</strong> is just the next evidence number so you can cite it in the report (like a footnote ID).</p>
+          </section>
+          <section class="help-sec" id="h-report">
+          <h3>Report tab</h3>
+          <p>New labs already have the report template in <code>report/report.md</code>. Recording evidence auto-appends that E-ID (with time) under Findings, newest at the bottom. <strong>Insert findings</strong> adds any missing IDs the same way. <strong>Example</strong> opens a sample write-up in a new tab and does not change your file. <strong>Reset template</strong> replaces the whole draft.</p>
+          </section>
+          <section class="help-sec" id="h-validation">
+          <h3>Validation [WARN] user_flag</h3>
+          <p>That is <em>not</em> asking you to type <code>user_flag</code> in notes. It only means you have not recorded a <strong>user-flag screenshot</strong> yet (Status → Capture milestone screenshot). WARN here is a reminder, not a failure. Same for root_admin_flag and other screenshot milestones.</p>
+          </section>
+        </section>
+        <section class="help-group" id="hg-labs">
+          <h2 class="help-group-title">Labs, saving and exporting</h2>
+          <section class="help-sec" id="h-where">
+          <h3>Where is my work?</h3>
+          <p><code>machines/&lt;student&gt;_&lt;machine&gt;/</code> holds <code>logs/</code>, <code>screenshots/</code>, <code>notes/</code> (notes.md + evidence.md), <code>report/</code>, <code>files_given/</code>, and <code>machine_json/</code> (app-only).</p>
+          </section>
+          <section class="help-sec" id="h-switch">
+          <h3>Switch lab / no identity prompt</h3>
+          <p>On start you should see <strong>Choose a machine</strong>: pick an existing lab or create a new one. Your saved labs are listed newest first. Later, <strong>Switch lab ▾</strong> in the header jumps straight to another lab. After you pick or create a lab, Notes opens first (change it in Settings → Defaults).</p>
+          </section>
+          <section class="help-sec" id="h-nextday">
+          <h3>Starting again the next day?</h3>
+          <p>Run <code>./htb</code> again. It does <strong>not</strong> overwrite the old log. You get <code>session.log</code>, then <code>session2.log</code>, <code>session3.log</code>, and so on. If the box has a new IP/port, or you mistyped student ID or machine name, open <strong>Lab details</strong> (in the Lab group of the left menu, or click the machine name in the header) and save. Student/machine changes rename the current lab folder and matching zip/7z exports.</p>
+          </section>
+          <section class="help-sec" id="h-rename">
+          <h3>Rename a machine</h3>
+          <p>Use <strong>Lab details</strong> and change <strong>Student ID</strong> and/or <strong>Machine name</strong>, then save. That updates metadata, notes/report headers, and moves <code>machines/oldstudent_oldname/</code> to <code>machines/newstudent_newname/</code> (logs, notes, screenshots, and the rest stay inside). Matching zip/7z next to the lab are renamed too; zip inner folders like <code>oldslug_logs</code> become <code>newslug_logs</code>. Do not Create workspace — that would make an empty new folder. <code>./htb --cli</code> option <strong>14</strong> does the same rename.</p>
+          </section>
+          <section class="help-sec" id="h-export">
+          <h3>Export ZIP / 7z and copy off Pwnbox</h3>
+          <p>Status → <strong>Create ZIP</strong> then SCP from your Windows PC (hostname + username from <strong>View instance details</strong>). <strong>No space after the colon.</strong></p>
+          <pre class="syntax">scp USER@htb-xxxxx.htb-cloud.com:/full/path/to/file.zip %USERPROFILE%\Downloads\</pre>
+          <p>Encrypted <strong>7z is not SCP</strong>. Create it on Status, then share with <a href="https://wormhole.app" target="_blank" rel="noopener">wormhole.app</a> for one download. Own VM: shared folder or drag-and-drop.</p>
+          </section>
+          <section class="help-sec" id="h-continue">
+          <h3>Continue on a new Pwnbox</h3>
+          <p>Pwnbox clears the box between instances. Only <code>~/my_data</code> is kept: it holds 50 MB, Hack The Box makes no backup of it, and the Academy Pwnbox doesn't have it. So export your lab before you stop (Status → <strong>Create ZIP</strong>, which can also put a copy in <code>~/my_data</code> when it fits) and keep a copy on your PC.</p>
+          <p>On the new box, start the helper and open <strong>Continue from an exported ZIP or 7z</strong> on the start screen. Pick an export it found (in <code>machines/</code>, <code>~/my_data</code>, <code>~/Downloads</code> or <code>~/Desktop</code>) or choose the file, enter the new target IP if it changed, and press <strong>Restore and open</strong>. Files come back with their original times, logs are not edited, and the next terminal logs to a new file. It never overwrites a lab that is already there.</p>
+          </section>
+          <section class="help-sec" id="h-idle">
+          <h3>Idle reminder and closing warning</h3>
+          <p>After a long time with no activity, in this page or in your logged terminals, a <strong>Still working?</strong> reminder shows your save state and when you last exported, with a button to export a ZIP right away. Closing or reloading the page asks first, so a lost VM tab doesn't take unexported work with it. Both are on by default. Change the wait or turn either off in <strong>Settings → Safety</strong>.</p>
+          </section>
+          <section class="help-sec" id="h-submit">
+          <h3>Before you submit</h3>
+          <ul class="checklist">
+            <li>Notes have a <code>[HH:MM]</code> time on each step, dead ends included.</li>
+            <li>Milestone screenshots are captured (Status → Validate lists any that are missing).</li>
+            <li>Raw tool output is in <code>logs/</code> (tool runs from the helper save it for you).</li>
+            <li>Logs are left as they were recorded: don't edit them after the engagement.</li>
+            <li>Every section of the report is filled in (Report tab).</li>
+            <li>Status → <strong>Create ZIP</strong>. The helper names it <code>student_machine_date.zip</code>, then copy it off the box.</li>
+          </ul>
+          <p class="quiet">Your study instructions have the final word on what to hand in.</p>
+          </section>
+        </section>
+        <section class="help-group" id="hg-fix">
+          <h2 class="help-group-title">Updates and troubleshooting</h2>
+          <section class="help-sec" id="h-version">
+          <h3>Version</h3>
+          <p>Students stay on <code>main</code>. When a newer release exists, the terminal and Status tell you, and give a <code>git pull --ff-only</code> command. <code>./htb --no-update-check</code> skips that lookup.</p>
+          <p>A <code>dev</code> checkout says <code>Dev build</code> and the latest student release. It does not ask you to update over your test copy.</p>
+          </section>
+          <section class="help-sec" id="h-update">
           <h3>Update to the latest</h3>
           <pre class="syntax">cd htb-helper-v2
 git stash
 git pull
 # then restart: exit, Ctrl+C, ./htb</pre>
           <p>If git says local files would be overwritten, run <code>git stash</code> first. Your <code>machines/</code> notes and <code>config.json</code> are not in git.</p>
-
-          <h3>Switch lab / no identity prompt</h3>
-          <p>On start you should see <strong>Choose a machine</strong>: pick an existing lab or create a new one. Later use <strong>Switch lab</strong> in the header. After you pick or create a lab, Help opens first.</p>
-
-          <h3>Starting again the next day?</h3>
-          <p>Run <code>./htb</code> again. It does <strong>not</strong> overwrite the old log. You get <code>session.log</code>, then <code>session2.log</code>, <code>session3.log</code>, and so on. If the box has a new IP/port, or you mistyped student ID or machine name, open <strong>Lab details</strong> (in the Lab group of the left menu, or click the machine name in the header) and save. Student/machine changes rename the current lab folder and matching zip/7z exports.</p>
-
-          <h3>Where is my work?</h3>
-          <p><code>machines/&lt;student&gt;_&lt;machine&gt;/</code> holds <code>logs/</code>, <code>screenshots/</code>, <code>notes/</code> (notes.md + evidence.md), <code>report/</code>, <code>files_given/</code>, and <code>machine_json/</code> (app-only).</p>
-
-          <h3>Rename a machine</h3>
-          <p>Use <strong>Lab details</strong> and change <strong>Student ID</strong> and/or <strong>Machine name</strong>, then save. That updates metadata, notes/report headers, and moves <code>machines/oldstudent_oldname/</code> to <code>machines/newstudent_newname/</code> (logs, notes, screenshots, and the rest stay inside). Matching zip/7z next to the lab are renamed too; zip inner folders like <code>oldslug_logs</code> become <code>newslug_logs</code>. Do not Create workspace — that would make an empty new folder. <code>./htb --cli</code> option <strong>14</strong> does the same rename.</p>
-
-          <h3>Export ZIP / 7z and copy off Pwnbox</h3>
-          <p>Status → <strong>Create ZIP</strong> then SCP from your Windows PC (hostname + username from <strong>View instance details</strong>). <strong>No space after the colon.</strong></p>
-          <pre class="syntax">scp USER@htb-xxxxx.htb-cloud.com:/full/path/to/file.zip %USERPROFILE%\Downloads\</pre>
-          <p>Encrypted <strong>7z is not SCP</strong>. Create it on Status, then share with <a href="https://wormhole.app" target="_blank" rel="noopener">wormhole.app</a> for one download. Own VM: shared folder or drag-and-drop.</p>
-
-          <h3>Tools IP / port stuck?</h3>
-          <p>Lab identity is only the default. On the Tools form, change <strong>Target IP</strong> and <strong>Port</strong> for that run. Every nmap button includes <code>-Pn</code> (skip host discovery) because HTB boxes often drop ICMP — without it nmap says the host is down and scans nothing. <strong>Nmap all TCP ports</strong> is <code>nmap -Pn -p- -sV</code> and ignores the assigned lab port. Wordlist tools (gobuster, ffuf, feroxbuster, SQLi/XSS fuzz) use a dropdown of lists installed on the box. <strong>Gobuster dir</strong> has an optional <strong>Extensions</strong> box (<code>.db,.txt,.html</code> or <code>db, txt, html</code>). That becomes <code>-x .db,.txt,.html</code>. Leave it blank and the command has no <code>-x</code>. CLI option 4 asks the same question in directory mode. <strong>Send to terminal</strong> types the command into the logged shell. <strong>Run and capture</strong> runs it from the GUI (output is also appended to session.log). Custom: type the command in the Command box only.</p>
-
-          <h3>Nmap files</h3>
-          <p>Each helper nmap run keeps a streamed <code>.txt</code> and nmap’s own <code>.nmap</code>. No xml/gnmap. Flags like <code>-Pn</code>, <code>-sC</code>, <code>-sS</code>, <code>-A</code>, and <code>--script vuln</code> are on the Tools tab and explained under Tool Info → Network.</p>
-
-          <h3>XSS / SQL injection</h3>
-          <p>Tools tab category <strong>6. XSS / SQL injection</strong> has sqlmap, ffuf wordlist fuzz, curl probes, and dalfox. Tool Info has the cheat sheet (error/boolean/UNION/time-based SQLi, reflected/stored/DOM XSS). Check <strong>Include tool use in notes.md</strong> then pick whether to stamp the full command and/or the parser summary.</p>
-
-          <h3>CTF tab</h3>
-          <p>Left rail, under Status. Event-style cheat sheets (crypto, cracking, logs, enum, scanning, traffic, web, OSINT, forensics, reverse/pwn, stego, privilege escalation). Tool Info stays the HTB lab tool reference (nmap, gobuster, ICS, …).</p>
-
-          <h3>E-ID</h3>
-          <p><strong>E-001</strong> is just the next evidence number so you can cite it in the report (like a footnote ID).</p>
-
-          <h3>Report tab</h3>
-          <p>New labs already have the report template in <code>report/report.md</code>. Recording evidence auto-appends that E-ID (with time) under Findings, newest at the bottom. <strong>Insert findings</strong> adds any missing IDs the same way. <strong>Example</strong> opens a sample write-up in a new tab and does not change your file. <strong>Reset template</strong> replaces the whole draft.</p>
-
-          <h3>Validation [WARN] user_flag</h3>
-          <p>That is <em>not</em> asking you to type <code>user_flag</code> in notes. It only means you have not recorded a <strong>user-flag screenshot</strong> yet (Status → Capture milestone screenshot). WARN here is a reminder, not a failure. Same for root_admin_flag and other screenshot milestones.</p>
-
-          <h3>Pause / resume session logging</h3>
-          <p>Header → <strong>Session ▾</strong> → Pause or Resume. The terminal still works while paused; commands are not written to <code>session.log</code> until you resume. Requires <code>./htb</code> (not <code>--gui-only</code>).</p>
-
-          <h3>Notes: Split / Write / Nice view</h3>
-          <p><strong>Split</strong> is raw markdown on the left and preview on the right. <strong>Write</strong> is the editor only. <strong>Nice view</strong> is the formatted preview (read-only) after you finish writing. Switch back to Write to edit again.</p>
-
-          <h3>Logs</h3>
-          <p>Header <strong>Speed up</strong> (Pwnbox): skips the 2.5s header refresh and, if Logs live view is on, only fetches new log bytes. <strong>New terminal</strong> opens another captured shell in the lab folder as <code>terminal2_session.log</code>, <code>terminal3_session.log</code>, … The original <code>./htb</code> shell stays <code>session.log</code>.</p>
-
+          </section>
+          <section class="help-sec" id="h-bootstrap">
           <h3>What is bootstrap / --no-bootstrap?</h3>
           <p>On start the helper tries to <code>apt install</code> packages <em>it</em> needs: <code>python3</code>, <code>nmap</code>, <code>bsdutils</code> (<code>script</code>), <code>xdg-utils</code>. That is not a full pentest-tool install. <code>./htb --no-bootstrap</code> skips it. Status → <strong>Install missing helper packages</strong> runs the same check later.</p>
+          </section>
+          <section class="help-sec" id="h-noresponse">
+          <h3>"HTB Helper isn't responding"</h3>
+          <p>That bar appears when the page can't reach the helper: its terminal was closed, the helper was stopped, or the VM lost its connection. Anything you typed that wasn't saved yet is still in this page. Press <strong>Copy unsaved notes</strong> and paste them somewhere safe, then start the helper again (<code>./htb</code>) and reload. The bar goes away by itself if the helper comes back.</p>
+          </section>
+        </section>
+            </div>
+          </div>
         </article>
       </section>
 
@@ -612,6 +742,22 @@ git pull
             </div>
           </div>
           <div class="settings-block">
+            <h2>Safety</h2>
+            <p class="lede">Reminders that protect work on a VM that can shut down. This browser only.</p>
+            <label class="set-select">Remind me after no activity for
+              <select id="set-idle">
+                <option value="0">Never (off)</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="90">1.5 hours</option>
+              </select>
+            </label>
+            <div class="settings-checks">
+              <label class="check"><input type="checkbox" id="set-warn-close" /> Ask before closing or reloading this page</label>
+            </div>
+          </div>
+          <div class="settings-block">
             <h2>Side menu</h2>
             <p class="lede">Move tabs up or down, put them in another group, or hide the ones you don't use. Settings stays pinned at the bottom of the menu, so you can always bring tabs back. Click a group name in the menu to fold it away.</p>
             <div id="menu-editor" class="menu-editor"></div>
@@ -640,6 +786,6 @@ git pull
       </div>
     </main>
   </div>
-  <script src="/app.js?v=54"></script>
+  <script src="/app.js?v=55"></script>
 </body>
 </html>
