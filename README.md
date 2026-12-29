@@ -1,6 +1,6 @@
-### Inspired by: https://github.com/tjoliveros25/htb-research-helper.git
-
 # HTB Helper 2.0
+
+> Builds on [**htb-research-helper**](https://github.com/tjoliveros25/htb-research-helper) by [@tjoliveros25](https://github.com/tjoliveros25), the original CLI. Its `htb_helper.py` is still the capture engine here.
 
 Local field notebook for the HTB Enterprise research study.
 
@@ -60,7 +60,9 @@ chmod +x htb install.sh   # needed once if git lost the execute bit
 ./htb                     # GUI + logged shell
 ./htb --gui-only          # browser only, no logged shell
 ./htb --cli               # numbered menu (option 14: view/change machine or start a new lab)
-# GUI: Lab-Config (left rail, bottom) updates this lab's student ID/name/IP/port in place
+./htb --no-save           # test mode: temporary copy, deleted on exit (also --nosave)
+# GUI: Lab details (left menu, Lab group, or click the machine name in the header)
+#      updates this lab's student ID/name/IP/port in place
 ./htb --check             # environment check
 ```
 
@@ -80,6 +82,8 @@ git checkout dev
 ```
 
 Do not delete either folder. `machines/`, notes, logs, and `config.json` are not in git.
+
+To try a change without touching anything, add `--no-save` (or `--nosave`) to any start command, for example `./htb --gui-only --no-save` or `.\htb.cmd --gui-only --no-save`. The helper copies `config.json` and your existing labs (up to 200 MB) into a temporary folder and works there. Nothing in the clone changes, no `__pycache__` is left behind, update checks are skipped, and settings changes in the browser last only until that tab closes. The header shows **Test · not saved**. The temporary folder is deleted when you stop with Ctrl+C or close the window. Do not use it for a real lab: the work is thrown away.
 
 The approved-lab list stays in `labs/approved_labs.json`. The in-app lab checker is not shown in this release.
 
@@ -119,8 +123,8 @@ GUI sections:
 
 | Tab | Job |
 |-----|-----|
-| Notes | Full `.md` editor + live preview. `# Machine` title, `### Lab instructions`, `### Workflow`. Stamp `[HH:MM]` (category optional). |
-| Logs | Optional live tail of `session.log`. **New terminal** opens another captured shell as `terminal2_session.log`. Header **Speed up** skips 2.5s polling. |
+| Notes | Full `.md` editor + live preview that keeps your line breaks and blank lines. `# Machine` title, `### Lab instructions`, `### Workflow`. Click a step (RECON, ENUMERATION, …) or **Stamp time** to put `[HH:MM] [STEP]` on its own line where your cursor is (or at the end), then type. Click a time in the left column to jump to that note. |
+| Logs | Optional live tail of `session.log`. **New terminal** opens another captured shell as `terminal2_session.log`. **Terminals in this lab** shows each terminal as open or closed; **Reopen** gives a closed one a new window that keeps writing to the same log under a "Reopened" line. Header **Speed up** skips 2.5s polling. |
 | Tools | Categories with sub-tools (including XSS/SQLi). Nmap presets include `-Pn`. Wordlist tools use a dropdown of installed lists. **Gobuster dir** (Web / Fuzzing) has an optional Extensions box: `.db,.txt,.html` or `db, txt, html` becomes `-x .db,.txt,.html`. Leave it blank and the command is unchanged. CLI option 4 asks the same question in directory mode. **Send to terminal** types the command into the logged shell. **Run and capture** also appends to `session.log`. Optional notes stamp can include the full command and/or a findings summary. Custom: one Command box. |
 | Tool Info | Cheat sheet with category tabs, nmap flags (`-Pn` explained), XSS/SQL injection, ICS/Modbus |
 | CTF | Event cheat sheets (crypto, cracking, logs, enum, scanning, traffic, web, OSINT, forensics, reverse/pwn, stego, privilege escalation) — left rail, under Status |
@@ -135,6 +139,10 @@ Notes auto-save. `Ctrl+S` save, `Ctrl+N` stamp, `Ctrl+1`–`8` tabs,
 ## Export off Pwnbox
 
 **Status** tab → **Create ZIP**, or install 7z and **Create encrypted 7z** (password box). Archive lands next to `machines/`.
+
+Pwnbox clears the box between instances. Only `~/my_data` is kept, it holds 50 MB, Hack The Box makes no backup of it, and the Academy Pwnbox doesn't have it. When `~/my_data` exists, **Create ZIP** can also put a copy there (if it fits). Keep a copy on your PC as well.
+
+**Continue on a new box:** on the start screen, open **Continue from an exported ZIP or 7z**. The helper lists exports it finds in `machines/`, `~/my_data`, `~/Downloads` and `~/Desktop`, or you can choose the file yourself. It rebuilds `machines/student_machine/` with the original files and file times, reads the student ID, machine and IP back from `notes.md` (you can enter a new target IP), and opens the lab. It never overwrites a lab folder that is already there, and it refuses archives with unsafe paths or links. Logs are not edited: the next terminal logs to a new file.
 
 ```bash
 sudo apt install p7zip-full

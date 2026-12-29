@@ -220,7 +220,9 @@ def _session_banner(shell_line: str) -> str:
         "===== HTB Helper session log (console capture) =====\n"
         f"Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
         f"Shell: {shell_line}\n"
-        f"{extra}"
+        + ("Reopened: this terminal was closed and reopened; the log continues below.\n"
+           if os.environ.get("HTB_LOG_REOPENED") else "")
+        + f"{extra}"
         "====================================================\n"
     )
 

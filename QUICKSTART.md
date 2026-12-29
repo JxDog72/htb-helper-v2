@@ -144,7 +144,7 @@ python3 htb_app_lib/htb_helper.py --stats
 
 In `./htb --cli`, option **14** views/changes the machine name or starts a new lab.
 
-In the GUI, **Lab-Config** (bottom of the left rail) changes this lab's student ID, machine name, target IP, and assigned port. A new student ID or machine name moves `machines/student_machine/` and matching zip/7z exports (including the `student_machine_logs` folders inside a zip).
+In the GUI, **Lab details** (left menu, Lab group, or click the machine name in the header) changes this lab's student ID, machine name, target IP, and assigned port. A new student ID or machine name moves `machines/student_machine/` and matching zip/7z exports (including the `student_machine_logs` folders inside a zip).
 
 ## 7. Version
 

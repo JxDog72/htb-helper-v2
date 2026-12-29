@@ -10,10 +10,17 @@ Not a network service. Binds loopback only. No pip packages.
 
 from __future__ import annotations
 
+import sys
+
+# --no-save: don't leave __pycache__ folders in the clone (set before the imports below).
+if any(a in ("--no-save", "--nosave") for a in sys.argv[1:]):
+    sys.dont_write_bytecode = True
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import argparse
+import atexit
 import base64
 import ctypes
 import ipaddress
@@ -24,11 +31,12 @@ import shlex
 import shutil
 import signal
 import subprocess
-import sys
+import tempfile
 import threading
 import time
 import uuid
 import webbrowser
+import zipfile
 
 import htb_helper as engine
 import release_info
@@ -72,7 +80,90 @@ STATE = {
     "configured_event": threading.Event(),
     "session_ready": threading.Event(),
     "pending_captures": {},
+    "no_save_dir": None,
 }
+
+NO_SAVE_PREFIX = "htb-nosave-"
+NO_SAVE_COPY_LIMIT = 200 * 1024 * 1024  # copy existing labs into test mode only if under 200 MB
+
+
+def _folder_size(folder: Path) -> int:
+    total = 0
+    for item in folder.rglob("*"):
+        try:
+            if item.is_file():
+                total += item.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def _clear_old_no_save_folders(temp_root: Path, max_age_s: float = 86400):
+    """Remove test-mode folders left behind when a window was closed instead of Ctrl+C."""
+    now = time.time()
+    for old in temp_root.glob(NO_SAVE_PREFIX + "*"):
+        try:
+            if old.is_dir() and now - old.stat().st_mtime > max_age_s:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def setup_no_save(config_path: Path, temp_root=None) -> Path:
+    """Test mode. Everything the helper writes goes to a temporary folder that is
+    deleted when the helper stops. The clone (config.json, machines/, labs/) is only read.
+
+    Existing labs are copied in (when small enough) so the GUI can be tried on real data.
+    Returns the temporary config path to use instead of config_path."""
+    temp_root = Path(temp_root or tempfile.gettempdir())
+    _clear_old_no_save_folders(temp_root)
+    folder = Path(tempfile.mkdtemp(prefix=NO_SAVE_PREFIX, dir=str(temp_root)))
+    STATE["no_save_dir"] = folder
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    release_info.SKIP_NETWORK = True  # also skips the release cache written under ~/.cache
+
+    config = load_or_none(config_path)
+    if config is None:
+        config = load_or_none(LIB / "config.example.json") or {}
+    config = dict(config)
+    real_root = Path(config.get("workspace_root", "./machines")).expanduser()
+    if not real_root.is_absolute():
+        real_root = (ROOT / real_root).resolve()
+    test_root = folder / "machines"
+    copied = "none found"
+    if real_root.is_dir():
+        size = _folder_size(real_root)
+        if size <= NO_SAVE_COPY_LIMIT:
+            shutil.copytree(real_root, test_root)
+            copied = f"copied ({size // 1024} KB)"
+        else:
+            copied = f"skipped, {size // (1024 * 1024)} MB is over the 200 MB limit"
+    test_root.mkdir(parents=True, exist_ok=True)
+    config["workspace_root"] = str(test_root)
+    test_config = folder / "config.json"
+    save_config(test_config, config)
+
+    print("=" * 60)
+    print(" TEST MODE (--no-save): nothing is saved to this folder.")
+    print(f" Temporary copy: {folder}")
+    print(f" Existing labs:  {copied}")
+    print(" Deleted when you stop the helper with Ctrl+C.")
+    print("=" * 60)
+    return test_config
+
+
+def cleanup_no_save():
+    folder = STATE.get("no_save_dir")
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
+        STATE["no_save_dir"] = None
+
+
+def _page(name: str) -> bytes:
+    raw = (WEB / name).read_bytes()
+    if STATE.get("no_save_dir"):
+        raw = raw.replace(b'<html lang="en">', b'<html lang="en" data-nosave="1">', 1)
+    return raw
 
 
 def human_ts():
@@ -144,6 +235,7 @@ def list_labs():
         meta = load_or_none(engine.metadata_path(folder)) or load_or_none(folder / "metadata.json") or {}
         labs.append({
             "id": folder.name,
+            "updated": _lab_last_worked(folder),
             "student_id": meta.get("student_id") or "",
             "machine_name": meta.get("machine_name") or folder.name,
             "target_ip": meta.get("target_ip") or "",
@@ -152,6 +244,398 @@ def list_labs():
             "current": folder.name == current,
         })
     return labs
+
+
+def _lab_last_worked(folder: Path) -> float:
+    """Newest change to notes, report or logs: when the lab was last worked on."""
+    newest = 0.0
+    paths = [engine.notes_file(folder), engine.report_file(folder)]
+    logs = engine.logs_dir(folder)
+    if logs.is_dir():
+        try:
+            paths.extend(logs.iterdir())
+        except OSError:
+            pass
+    for path in paths:
+        try:
+            newest = max(newest, path.stat().st_mtime)
+        except OSError:
+            pass
+    return newest
+
+
+# ---------------------------------------------------------------- terminals
+# Each logged terminal holds a lock file in machine_json/terminals/ for as long as its
+# process runs. The OS drops the lock when the process ends (exit, Ctrl+C or the window
+# being closed), so the GUI can tell an open terminal from a closed one and offer Reopen.
+
+TERMINAL_LOG_RE = re.compile(r"^(session\d*|terminal\d+_session)\.log$")
+_HELD_LOCKS = []
+
+
+def _terminal_lock_path(log_file) -> Path:
+    log_file = Path(log_file)
+    return engine.json_dir(log_file.parent.parent) / "terminals" / (log_file.name + ".lock")
+
+
+def hold_terminal_lock(log_file) -> bool:
+    fd = None
+    try:
+        path = _terminal_lock_path(log_file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o600)
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, 0)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _HELD_LOCKS.append(fd)
+        return True
+    except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        return False
+
+
+def terminal_open_state(log_file):
+    """True = open, False = closed, None = unknown (log from before this was tracked)."""
+    path = _terminal_lock_path(log_file)
+    if not path.exists():
+        return None
+    try:
+        fd = os.open(str(path), os.O_RDWR)
+    except OSError:
+        return None
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, 0)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            except OSError:
+                return True
+            os.lseek(fd, 0, 0)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            return False
+        import fcntl
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def _terminal_order(name: str):
+    m = re.match(r"^session(\d*)\.log$", name)
+    if m:
+        return (0, int(m.group(1) or 1))
+    m = re.match(r"^terminal(\d+)_session\.log$", name)
+    return (1, int(m.group(1)) if m else 0)
+
+
+def terminals_payload():
+    ws = STATE["workspace"]
+    if not ws:
+        return []
+    logs = engine.logs_dir(ws)
+    out = []
+    if logs.is_dir():
+        for path in logs.iterdir():
+            if not path.is_file() or not TERMINAL_LOG_RE.match(path.name):
+                continue
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            is_open = terminal_open_state(path)
+            if STATE.get("session_active") and STATE.get("session_log") and Path(STATE["session_log"]).name == path.name:
+                is_open = True
+            out.append({"name": path.name, "open": is_open, "size": st.st_size, "modified": st.st_mtime})
+    return sorted(out, key=lambda item: _terminal_order(item["name"]))
+
+
+def reopen_terminal(name, confirm=False):
+    ws = STATE["workspace"]
+    if not ws:
+        raise RuntimeError("Pick or create a lab first.")
+    name = Path(str(name or "")).name
+    if not TERMINAL_LOG_RE.match(name):
+        raise RuntimeError("Only terminal logs (session.log, terminal2_session.log, …) can be reopened.")
+    log_file = (engine.logs_dir(ws) / name).resolve()
+    if not log_file.is_file():
+        raise RuntimeError(f"No log named {name} in this lab.")
+    state = terminal_open_state(log_file)
+    if STATE.get("session_active") and STATE.get("session_log") and Path(STATE["session_log"]).name == name:
+        state = True
+    if state is True:
+        raise RuntimeError(f"{name} is still open. Find its window on the taskbar instead of reopening it.")
+    if state is None and not confirm:
+        return {
+            "needs_confirm": True,
+            "message": (
+                f"The helper can't tell whether {name} is still open (it was started before open/closed "
+                "tracking). Only reopen it if that terminal window is closed, otherwise two shells write to one log."
+            ),
+        }
+    spawn_logged_terminal(log_file, reopened=True)
+    return {"ok": True, "file": name}
+
+
+# ---------------------------------------------------------------- restore from export
+# An export holds <slug>/<slug>_logs|_screenshots|_notes|_files_given and <slug>_report/.
+# machine_json/ is never exported, so the lab's details are read back from notes.md.
+
+EXPORT_PARTS = ("logs", "screenshots", "notes", "files_given")
+EXPORT_NAME_RE = re.compile(r"^(.+)_(\d{8}_\d{6})\.(zip|7z)$", re.IGNORECASE)
+RESTORE_MAX_BYTES = 2 * 1024 ** 3
+RESTORE_MAX_FILES = 20000
+RESTORE_MAX_UPLOAD = 1024 ** 3
+MY_DATA_LIMIT = 50 * 1024 * 1024  # Pwnbox keeps ~/my_data between instances, up to 50 MB
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def my_data_dir():
+    folder = Path.home() / "my_data"
+    return folder if folder.is_dir() else None
+
+
+def parse_notes_header(text: str) -> dict:
+    keys = {"Student ID": "student_id", "Machine": "machine_name", "Target": "target_ip", "Assigned Port": "target_port"}
+    out = {}
+    for line in str(text or "").splitlines()[:40]:
+        m = re.match(r"^(Student ID|Machine|Target|Assigned Port):\s*(.*?)\s*$", line)
+        if m and keys[m.group(1)] not in out:
+            out[keys[m.group(1)]] = m.group(2)
+    return out
+
+
+def _safe_member_parts(name: str):
+    name = str(name).replace("\\", "/")
+    if name.startswith("/") or re.match(r"^[A-Za-z]:", name):
+        return None
+    parts = [part for part in name.split("/") if part not in ("", ".")]
+    if not parts or any(part == ".." or ":" in part for part in parts):
+        return None
+    return parts
+
+
+def _export_slug(tops) -> str:
+    tops = set(tops)
+    paired = sorted(t for t in tops if SLUG_RE.match(t) and f"{t}_report" in tops)
+    if len(paired) == 1:
+        return paired[0]
+    work = sorted(t for t in tops if SLUG_RE.match(t) and not t.endswith("_report"))
+    if not paired and len(work) == 1:
+        return work[0]
+    raise RuntimeError(
+        "This doesn't look like an HTB Helper export (expected a student_machine folder and a student_machine_report folder)."
+    )
+
+
+def _extract_zip(archive: Path, dest: Path) -> str:
+    try:
+        zf = zipfile.ZipFile(archive)
+    except zipfile.BadZipFile:
+        raise RuntimeError("That file is not a readable ZIP.")
+    with zf:
+        infos = zf.infolist()
+        if len(infos) > RESTORE_MAX_FILES:
+            raise RuntimeError("That ZIP has too many files to be a lab export.")
+        if sum(info.file_size for info in infos) > RESTORE_MAX_BYTES:
+            raise RuntimeError("That ZIP is too large to restore (over 2 GB unpacked).")
+        planned, tops = [], set()
+        for info in infos:
+            parts = _safe_member_parts(info.filename)
+            if parts is None:
+                raise RuntimeError(f"Refusing to restore: unsafe path in the ZIP ({info.filename!r}).")
+            if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                raise RuntimeError("Refusing to restore: the ZIP contains a link, which a helper export never has.")
+            tops.add(parts[0])
+            planned.append((info, parts))
+        slug = _export_slug(tops)
+        allowed = {slug, f"{slug}_report"}
+        root = dest.resolve()
+        written = 0
+        for info, parts in planned:
+            if parts[0] not in allowed:
+                continue
+            target = dest.joinpath(*parts)
+            target.resolve().relative_to(root)
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as src, open(target, "xb") as out:
+                while True:
+                    chunk = src.read(1 << 20)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > RESTORE_MAX_BYTES:
+                        raise RuntimeError("That ZIP is too large to restore (over 2 GB unpacked).")
+                    out.write(chunk)
+            try:
+                stamp = time.mktime(tuple(info.date_time) + (0, 0, -1))
+                os.utime(target, (stamp, stamp))  # keep original file times
+            except (OverflowError, ValueError, OSError):
+                pass
+    return slug
+
+
+def _extract_7z(archive: Path, dest: Path, password: str) -> str:
+    binary = engine.seven_zip_bin()
+    if not binary:
+        raise RuntimeError("7z is not installed. On Parrot/Kali: sudo apt install p7zip-full (or unzip it yourself and use the ZIP).")
+    if not password:
+        raise RuntimeError("Enter the 7z password you set when you exported it.")
+    listing = subprocess.run(
+        [binary, "l", "-slt", f"-p{password}", str(archive)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, check=False,
+    )
+    if listing.returncode != 0:
+        if "password" in listing.stdout.lower():
+            raise RuntimeError("Wrong 7z password.")
+        raise RuntimeError("7z could not read that file: " + listing.stdout.strip()[-300:])
+    names = [line[7:] for line in listing.stdout.splitlines() if line.startswith("Path = ")][1:]
+    if len(names) > RESTORE_MAX_FILES:
+        raise RuntimeError("That 7z has too many files to be a lab export.")
+    for name in names:
+        if _safe_member_parts(name) is None:
+            raise RuntimeError(f"Refusing to restore: unsafe path in the 7z ({name!r}).")
+    result = subprocess.run(
+        [binary, "x", f"-p{password}", f"-o{dest}", "-y", str(archive)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError("7z could not unpack that file: " + result.stdout.strip()[-300:])
+    total = 0
+    root = dest.resolve()
+    for dirpath, dirnames, filenames in os.walk(dest):
+        for name in dirnames + filenames:
+            item = Path(dirpath) / name
+            if item.is_symlink():
+                raise RuntimeError("Refusing to restore: the 7z contains a link, which a helper export never has.")
+            item.resolve().relative_to(root)
+        for name in filenames:
+            total += (Path(dirpath) / name).stat().st_size
+    if total > RESTORE_MAX_BYTES:
+        raise RuntimeError("That 7z is too large to restore (over 2 GB unpacked).")
+    return _export_slug(p.name for p in dest.iterdir())
+
+
+def find_export_archives():
+    """Exports the helper can see: next to the labs, in ~/my_data, ~/Downloads and ~/Desktop."""
+    root = workspace_root_path()
+    existing = {p.name for p in root.iterdir() if p.is_dir()} if root.is_dir() else set()
+    home = Path.home()
+    places = [("machines", root), ("my_data", home / "my_data"), ("Downloads", home / "Downloads"), ("Desktop", home / "Desktop")]
+    seen, out = set(), []
+    for label, folder in places:
+        try:
+            items = list(folder.iterdir()) if folder.is_dir() else []
+        except OSError:
+            continue
+        for item in items:
+            match = EXPORT_NAME_RE.match(item.name)
+            if not match or not item.is_file():
+                continue
+            real = item.resolve()
+            if real in seen:
+                continue
+            seen.add(real)
+            st = item.stat()
+            out.append({
+                "path": str(real), "name": item.name, "where": label, "slug": match.group(1),
+                "size": st.st_size, "modified": st.st_mtime,
+                "encrypted": item.suffix.lower() == ".7z",
+                "already_here": match.group(1) in existing,
+            })
+    out.sort(key=lambda entry: -entry["modified"])
+    return out[:60]
+
+
+def restore_export(archive, password="", target_ip="", source_name=""):
+    """Unpack an export into machines/<slug>/ and open it. Never overwrites a lab folder."""
+    archive = Path(archive)
+    suffix = archive.suffix.lower()
+    if suffix not in (".zip", ".7z"):
+        raise RuntimeError("Pick a .zip or .7z export.")
+    root = workspace_root_path()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="htb-restore-"))
+    try:
+        unpack = tmp / "unpacked"
+        unpack.mkdir()
+        slug = _extract_zip(archive, unpack) if suffix == ".zip" else _extract_7z(archive, unpack, password)
+        src = unpack / slug
+        notes_src = src / f"{slug}_notes" / "notes.md"
+        if not notes_src.is_file():
+            raise RuntimeError("That export has no notes.md, so it can't be continued as a lab.")
+        dest = root / slug
+        if dest.exists():
+            raise RuntimeError(f"A lab folder named {slug} is already here. Open it from the lab list instead.")
+        header = parse_notes_header(notes_src.read_text(encoding="utf-8", errors="replace"))
+        student = header.get("student_id") or slug.split("_", 1)[0]
+        machine = header.get("machine_name") or (slug.split("_", 1)[1] if "_" in slug else slug)
+        ip = str(target_ip or "").strip() or header.get("target_ip", "")
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            raise RuntimeError("Enter the target IP for this lab (the notes don't have a valid one).")
+        port_raw = header.get("target_port", "")
+        port = parse_assigned_port("" if str(port_raw).lower() in ("", "none") else port_raw)
+        staging = tmp / "lab"
+        staging.mkdir()
+        for part in EXPORT_PARTS:
+            piece = src / f"{slug}_{part}"
+            if piece.is_dir():
+                shutil.move(str(piece), str(staging / part))
+        report = unpack / f"{slug}_report"
+        if report.is_dir():
+            shutil.move(str(report), str(staging / "report"))
+        shutil.move(str(staging), str(dest))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    prev = STATE["config"] or {}
+    config = {
+        "student_id": student,
+        "machine_name": machine,
+        "target_ip": ip,
+        "target_port": port,
+        "workspace_root": prev.get("workspace_root", "./machines"),
+        "research_project": prev.get("research_project", "HTB Enterprise AI Generated Pentest Report Study"),
+        "gui_port": prev.get("gui_port", DEFAULT_PORT),
+        "block_unapproved_labs": bool(prev.get("block_unapproved_labs")),
+        "lab_folder": slug,
+    }
+    save_config(STATE["config_path"], config)
+    apply_config(config, STATE["config_path"], workspace=dest)
+    record_path = engine.json_dir(dest) / "restored.json"
+    history = load_or_none(record_path) or []
+    history.append({"time": human_ts(), "from": source_name or archive.name, "kind": suffix[1:]})
+    record_path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+    return {"slug": slug, "config": config}
+
+
+def copy_export_to_my_data(archive):
+    folder = my_data_dir()
+    if not folder:
+        return {"copied": False, "message": "No ~/my_data folder on this machine (it only exists on the main HTB Pwnbox)."}
+    archive = Path(archive)
+    size = archive.stat().st_size
+    if size > MY_DATA_LIMIT:
+        return {"copied": False, "message": f"Not copied to ~/my_data: {size / 1048576:.1f} MB is over its 50 MB limit. Download the file to your PC instead."}
+    shutil.copy2(archive, folder / archive.name)
+    return {"copied": True, "message": f"Also saved in ~/my_data/{archive.name} (Pwnbox keeps that folder, but makes no backup)."}
 
 
 def select_lab(folder_name: str):
@@ -479,10 +963,13 @@ def append_student_note(category: str, body: str):
     return block
 
 
-def stamp_heading(category: str):
+def stamp_heading(category: str, current_text=None):
     ws = STATE["workspace"]
     path = notes_path()
-    existing = path.read_text(encoding="utf-8") if path and path.exists() else ""
+    if current_text is not None:
+        existing = str(current_text)  # what is in the editor now, saved or not
+    else:
+        existing = path.read_text(encoding="utf-8") if path and path.exists() else ""
     stamp = engine.format_workflow_stamp(existing, category)
     return f"\n{stamp} "
 
@@ -1286,11 +1773,14 @@ def next_spawned_session_log(workspace):
     return (logs / f"terminal{number}_session.log").resolve()
 
 
-def spawn_logged_terminal():
+def spawn_logged_terminal(log_file=None, reopened=False):
     ws = STATE["workspace"]
     if not ws:
         raise RuntimeError("Pick or create a lab first.")
-    log_file = next_spawned_session_log(ws)
+    log_file = Path(log_file) if log_file else next_spawned_session_log(ws)
+    env = dict(os.environ)
+    if reopened:
+        env["HTB_LOG_REOPENED"] = "1"
     inner = [
         sys.executable,
         str(LIB / "htb_app.py"),
@@ -1304,7 +1794,7 @@ def spawn_logged_terminal():
     cwd = str(ws)
     if os.name == "nt":
         flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
-        subprocess.Popen(inner, cwd=cwd, creationflags=flags)
+        subprocess.Popen(inner, cwd=cwd, creationflags=flags, env=env)
         return log_file.name
     quoted = " ".join(shlex.quote(part) for part in inner)
     launchers = []
@@ -1330,6 +1820,7 @@ def spawn_logged_terminal():
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,
+                env=env,
             )
             return log_file.name
         except OSError as exc:
@@ -1585,7 +2076,7 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path in ("/", "/index.html"):
-            self._send(200, "text/html; charset=utf-8", (WEB / "index.html").read_bytes())
+            self._send(200, "text/html; charset=utf-8", _page("index.html"))
             return
         if path == "/app.css":
             self._send(200, "text/css; charset=utf-8", (WEB / "app.css").read_bytes())
@@ -1594,7 +2085,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "application/javascript; charset=utf-8", (WEB / "app.js").read_bytes())
             return
         if path in ("/examples/view", "/example.html"):
-            self._send(200, "text/html; charset=utf-8", (WEB / "example.html").read_bytes())
+            self._send(200, "text/html; charset=utf-8", _page("example.html"))
             return
         if path in ("/examples/notes.md", "/examples/report.md"):
             name = "notes.md" if path.endswith("notes.md") else "report.md"
@@ -1629,6 +2120,7 @@ class Handler(BaseHTTPRequestHandler):
                     "os_name": os.name,
                     "block_unapproved_labs": bool(config.get("block_unapproved_labs")),
                     "lab_check_enabled": release_info.lab_check_enabled(),
+                    "my_data": bool(my_data_dir()),
                 })
                 return
             if path == "/api/release":
@@ -1651,6 +2143,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(payload)
                     return
                 self._json(release_info.check_lab(name))
+                return
+            if path == "/api/terminals":
+                self._json({"terminals": terminals_payload()})
+                return
+            if path == "/api/labs/exports":
+                self._json({"exports": find_export_archives(), "my_data": bool(my_data_dir()), "has_labs": bool(list_labs())})
                 return
             if path == "/api/labs":
                 self._json({
@@ -1749,9 +2247,54 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json({"error": "not found"}, 404)
 
+    def _restore_upload(self):
+        origin = self.headers.get("Origin")
+        if origin and not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+            self._json({"error": "Refused: upload from another site."}, 403)
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            self._json({"error": "No file received."}, 400)
+            return
+        if length > RESTORE_MAX_UPLOAD:
+            self._json({"error": "That file is over 1 GB, too large to be a lab export."}, 400)
+            return
+        name = Path(unquote(self.headers.get("X-File-Name") or "upload.zip")).name
+        suffix = Path(name).suffix.lower()
+        if suffix not in (".zip", ".7z"):
+            self.rfile.read(length)
+            self._json({"error": "Pick a .zip or .7z export."}, 400)
+            return
+        tmp = Path(tempfile.mkdtemp(prefix="htb-upload-"))
+        try:
+            upload = tmp / ("upload" + suffix)
+            remaining = length
+            with upload.open("wb") as out:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(1 << 20, remaining))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    remaining -= len(chunk)
+            result = restore_export(
+                upload,
+                password=unquote(self.headers.get("X-Archive-Password") or ""),
+                target_ip=unquote(self.headers.get("X-Target-IP") or ""),
+                source_name=name,
+            )
+            STATE["session_ready"].set()
+            self._json({"ok": True, **result})
+        except Exception as exc:
+            self._json({"error": str(exc)}, 400)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/api/labs/restore-upload":
+            self._restore_upload()
+            return
         try:
             data = self._read_json() if path != "/api/tools/run" else self._read_json()
         except Exception as exc:
@@ -1864,6 +2407,20 @@ class Handler(BaseHTTPRequestHandler):
                 })
                 return
 
+            if path == "/api/labs/restore":
+                wanted = str(data.get("path") or "")
+                known = {entry["path"] for entry in find_export_archives()}
+                if wanted not in known:
+                    raise RuntimeError("Pick an export from the list, or choose the file yourself.")
+                result = restore_export(
+                    wanted,
+                    password=str(data.get("password") or ""),
+                    target_ip=str(data.get("target_ip") or ""),
+                )
+                STATE["session_ready"].set()
+                self._json({"ok": True, **result})
+                return
+
             if path == "/api/labs/ready":
                 if not is_configured(STATE["config"]):
                     raise RuntimeError("Pick or create a lab first.")
@@ -1877,7 +2434,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/notes/stamp":
-                heading = stamp_heading(data.get("category") or "NONE")
+                heading = stamp_heading(data.get("category") or "NONE", data.get("text"))
                 self._json({"ok": True, "heading": heading})
                 return
 
@@ -1981,8 +2538,12 @@ class Handler(BaseHTTPRequestHandler):
                     scp = (
                         f"scp {user}@htb-YOURINSTANCE.htb-cloud.com:{archive} ."
                     )
+                my_data = None
+                if data.get("copy_my_data"):
+                    my_data = copy_export_to_my_data(archive)
                 self._json({
                     "ok": True,
+                    "my_data": my_data,
                     "file": str(Path(archive).resolve()),
                     "kind": kind,
                     "copied": copied,
@@ -2013,6 +2574,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/terminal/spawn":
                 name = spawn_logged_terminal()
                 self._json({"ok": True, "file": name})
+                return
+
+            if path == "/api/terminal/reopen":
+                self._json(reopen_terminal(data.get("name"), confirm=bool(data.get("confirm"))))
                 return
 
             if path == "/api/tools/inject":
@@ -2201,6 +2766,7 @@ def start_logged_shell(log_file: Path):
         return
     print("[+] Work in THIS terminal. Notes / tools GUI is the browser.")
     engine.print_keep_terminal_warning()
+    hold_terminal_lock(log_file)
     run_logged_shell(log_file)
     STATE["session_active"] = False
     if engine.verify_session_log(log_file):
@@ -2240,6 +2806,8 @@ def print_banner(url: str):
     engine.print_keep_terminal_warning()
     print(f" GUI:      {url}")
     print(" Bind:     127.0.0.1 only (this machine)")
+    if STATE.get("no_save_dir"):
+        print(" Mode:     TEST (--no-save) — nothing is kept after Ctrl+C")
     if STATE["workspace"]:
         print(f" Workspace:{STATE['workspace']}")
     print()
@@ -2261,6 +2829,8 @@ def parse_args():
     parser.add_argument("--logged-shell", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--no-update-check", action="store_true", help="Skip the GitHub release and lab-list lookups.")
+    parser.add_argument("--no-save", "--nosave", dest="no_save", action="store_true",
+                        help="Test mode: work on a temporary copy (deleted on exit). Nothing in this folder is changed.")
     parser.add_argument("--version", action="version", version=f"htb-helper {APP_VERSION}")
     return parser.parse_args()
 
@@ -2273,6 +2843,16 @@ def main():
     config_path = Path(args.config).expanduser()
     if not config_path.is_absolute():
         config_path = (ROOT / config_path).resolve()
+    if args.no_save and not args.logged_shell:
+        config_path = setup_no_save(config_path)
+        atexit.register(cleanup_no_save)
+        # Closing the terminal window (SIGHUP / SIGTERM; CTRL_CLOSE on Windows) should also clean up.
+        for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+            if hasattr(signal, name):
+                try:
+                    signal.signal(getattr(signal, name), lambda *_: sys.exit(0))
+                except (ValueError, OSError):
+                    pass
 
     if not args.no_bootstrap and not args.logged_shell:
         result = try_bootstrap()
@@ -2282,7 +2862,7 @@ def main():
             print("[!] Bootstrap: " + result.get("message", "failed"))
 
     config = load_or_none(config_path)
-    if config is None and (LIB / "config.example.json").exists() and not config_path.exists():
+    if config is None and (LIB / "config.example.json").exists() and not config_path.exists() and not args.no_save:
         shutil.copy(LIB / "config.example.json", config_path)
         config = load_or_none(config_path)
     apply_config(config, config_path)
@@ -2298,6 +2878,7 @@ def main():
                 ctypes.windll.kernel32.SetConsoleTitleW("HTB Helper — type here (session.log)")
             except Exception:
                 pass
+        hold_terminal_lock(log_path)
         print(f"[+] Extra terminal log: {log_path}")
         print("[+] Working directory is the lab folder. Type in THIS window. Type exit when done.")
         try:

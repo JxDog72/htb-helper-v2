@@ -4,7 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HTB Helper example</title>
-  <link rel="stylesheet" href="/app.css?v=16" />
+  <script>
+    // Match the theme, custom colors and corner style picked in the main page.
+    try {
+      var root = document.documentElement;
+      var box = root.getAttribute("data-nosave") === "1" ? sessionStorage : localStorage;
+      var s = JSON.parse(box.getItem("htb-settings") || localStorage.getItem("htb-settings") || "{}");
+      root.setAttribute("data-theme", s.theme || "isl");
+      root.setAttribute("data-shape", s.shape || "rounded");
+      if (s.theme === "custom") {
+        var vars = JSON.parse(box.getItem("htb-theme-vars") || localStorage.getItem("htb-theme-vars") || "{}");
+        Object.keys(vars).forEach(function (k) { root.style.setProperty("--" + k, vars[k]); });
+      }
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/app.css?v=34" />
   <style>
     body { padding: 1.5rem 2rem 3rem; max-width: 52rem; margin: 0 auto; }
     .banner { color: var(--quiet); margin: 0 0 1rem; }

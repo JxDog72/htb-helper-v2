@@ -1,8 +1,16 @@
 (() => {
   const TABS = ["notes", "logs", "tools", "info", "evidence", "files", "report", "convert", "status", "ctf", "help", "lab", "settings", "checklab"];
   const SETTINGS_KEY = "htb-settings";
+  // --no-save test mode: settings changes last only for this tab (sessionStorage).
+  const NOSAVE = document.documentElement.getAttribute("data-nosave") === "1";
+  const store = (() => {
+    try { return NOSAVE ? window.sessionStorage : window.localStorage; } catch (err) { return null; }
+  })();
+  const storeGet = (k) => { try { return store ? store.getItem(k) : null; } catch (err) { return null; } };
+  const storeSet = (k, v) => { try { if (store) store.setItem(k, v); } catch (err) { /* ignore */ } };
   const THEMES = [
-    { id: "field", name: "Field notebook", blurb: "Copper on dark paper (default)" },
+    { id: "isl", name: "ISL blue", blurb: "Intelligent Systems Lab (default)" },
+    { id: "field", name: "Field notebook", blurb: "Copper on dark paper" },
     { id: "phosphor", name: "Phosphor", blurb: "Green terminal on black" },
     { id: "midnight", name: "Midnight", blurb: "Navy and ice blue" },
     { id: "slate", name: "Slate", blurb: "Steel gray, low glare" },
@@ -27,17 +35,49 @@
     "on-accent", "overlay", "tick-rule", "error-text",
   ];
   const DEFAULT_SETTINGS = {
-    theme: "field",
+    theme: "isl",
     speedUp: false,
     notesView: "split",
-    startTab: "help",
+    startTab: "notes",
     logLive: true,
     includeToolNotes: false,
     includeToolCmd: true,
     includeToolFindings: true,
     defaultCategory: "NONE",
+    shape: "rounded",
+    menu: null,
     customColors: DEFAULT_CUSTOM,
   };
+  // Side menu: order, group and visibility (Settings → Side menu). Check Lab is managed separately.
+  const MENU_GROUPS = [["work", "Work"], ["reference", "Reference"], ["lab", "Lab"]];
+  const MENU_NAMES = {
+    notes: "Notes", logs: "Logs", tools: "Tools", evidence: "Evidence", files: "Files", report: "Report",
+    info: "Tool Info", ctf: "CTF", convert: "Convert", help: "Help", status: "Status", lab: "Lab details",
+  };
+  // Small line icons for the side menu (drawn here, no icon font or network).
+  const RAIL_ICONS = {
+    notes: '<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8.5 12.5h7M8.5 16h4.5"/>',
+    logs: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M7 10l3 2.2L7 14.4M12.5 15h4.5"/>',
+    tools: '<path d="M14.5 6.5a3.8 3.8 0 0 0-5 4.6L4.2 16.4a1.6 1.6 0 0 0 2.3 2.3l5.3-5.3a3.8 3.8 0 0 0 4.6-5l-2.3 2.3-2.1-.5-.5-2.1z"/>',
+    evidence: '<path d="M4 8h3.5l1.8-2.2h5.4L16.5 8H20v11H4z"/><circle cx="12" cy="13.3" r="3.1"/>',
+    files: '<path d="M3.5 6.5h6l2 2h9v10.5h-17z"/>',
+    report: '<rect x="6" y="4" width="12" height="16" rx="1.5"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/>',
+    info: '<path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H18v14H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H18v-3"/>',
+    ctf: '<path d="M6 21V4M6 4.5h11l-2.2 4 2.2 4H6"/>',
+    convert: '<path d="M5 8.5h13l-3-3M19 15.5H6l3 3"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.2"/>',
+    status: '<path d="M3.5 12h3.8l2-5 4.2 10 2-5h5"/>',
+    lab: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
+    settings: '<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    checklab: '<path d="M12 3.5l7 2.8v5.5c0 4-3 7-7 8.7-4-1.7-7-4.7-7-8.7V6.3z"/><path d="M9 12l2.1 2.1L15.2 10"/>',
+  };
+  const railIcon = (id) => `<svg class="rail-ico" viewBox="0 0 24 24" aria-hidden="true">${RAIL_ICONS[id] || ""}</svg>`;
+  const CHEVRON = '<svg class="rail-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+  const DEFAULT_MENU = [
+    ["notes", "work"], ["logs", "work"], ["tools", "work"], ["evidence", "work"], ["files", "work"], ["report", "work"],
+    ["info", "reference"], ["ctf", "reference"], ["convert", "reference"], ["help", "reference"],
+    ["status", "lab"], ["lab", "lab"],
+  ].map(([id, group]) => ({ id, group, hidden: false }));
   const CATS = ["NONE", "RECON", "ENUMERATION", "FINDING", "DEAD END", "FOOTHOLD", "PRIVESC", "FLAG", "TOOL", "OTHER"];
 
   const $ = (id) => document.getElementById(id);
@@ -64,6 +104,7 @@
   };
 
   const THEME_SWATCH = {
+    isl: ["#070d1a", "#2b65ac", "#eaf0f8"],
     field: ["#14110d", "#c9843a", "#f1e6c8"],
     phosphor: ["#07110b", "#3dff7a", "#d7f0d0"],
     midnight: ["#0b1220", "#5b8def", "#e8eef8"],
@@ -142,6 +183,7 @@
     const root = document.documentElement;
     root.setAttribute("data-theme", "custom");
     Object.entries(derived).forEach(([k, v]) => root.style.setProperty("--" + k, v));
+    storeSet("htb-theme-vars", JSON.stringify(derived));
     document.querySelectorAll("#custom-colors [data-cvar]").forEach((input) => {
       const c = Object.assign({}, DEFAULT_CUSTOM, raw || {});
       if (c[input.dataset.cvar]) input.value = c[input.dataset.cvar];
@@ -150,9 +192,9 @@
 
   function loadSettings() {
     let stored = {};
-    try { stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch (err) { stored = {}; }
+    try { stored = JSON.parse(storeGet(SETTINGS_KEY) || "{}") || {}; } catch (err) { stored = {}; }
     if (stored.speedUp == null) {
-      try { stored.speedUp = localStorage.getItem("htb-speed-up") === "1"; } catch (err) { /* ignore */ }
+      stored.speedUp = storeGet("htb-speed-up") === "1";
     }
     const next = Object.assign({}, DEFAULT_SETTINGS, stored);
     next.customColors = Object.assign({}, DEFAULT_CUSTOM, stored.customColors || {});
@@ -165,12 +207,135 @@
     if (partial && partial.customColors) {
       next.customColors = Object.assign({}, cur.customColors, partial.customColors);
     }
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch (err) { /* ignore */ }
+    storeSet(SETTINGS_KEY, JSON.stringify(next));
     return next;
   }
 
+  function menuConfig(s) {
+    const saved = Array.isArray(s && s.menu) ? s.menu : [];
+    const groups = MENU_GROUPS.map((g) => g[0]);
+    const out = [];
+    saved.forEach((m) => {
+      if (!m || !MENU_NAMES[m.id] || out.some((x) => x.id === m.id)) return;
+      out.push({ id: m.id, group: groups.includes(m.group) ? m.group : "work", hidden: !!m.hidden });
+    });
+    DEFAULT_MENU.forEach((d) => { if (!out.some((x) => x.id === d.id)) out.push(Object.assign({}, d)); });
+    return out;
+  }
+  function decorateRailButton(btn) {
+    if (btn.querySelector(".rail-ico")) return;
+    const id = btn.dataset.tab;
+    const label = btn.textContent.trim();
+    btn.innerHTML = `${railIcon(id)}<span class="rail-label">${escapeHtml(label)}</span>`;
+    if (id === "settings") btn.insertAdjacentHTML("beforeend", '<small class="rail-sub">this browser</small>');
+  }
+  function renderRail(cfg) {
+    const rail = document.querySelector(".rail");
+    if (!rail) return;
+    const s = loadSettings();
+    const collapsed = Array.isArray(s.railCollapsed) ? s.railCollapsed : [];
+    const check = rail.querySelector(".rail-check");
+    const pinned = rail.querySelector('.rail-btn[data-tab="settings"]');
+    rail.querySelectorAll(".rail-btn").forEach(decorateRailButton);
+    rail.querySelectorAll(".rail-group").forEach((p) => p.remove());
+    MENU_GROUPS.forEach(([gid, label]) => {
+      const items = cfg.filter((m) => m.group === gid);
+      if (!items.length) return;
+      const isCollapsed = collapsed.includes(gid);
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "rail-group" + (isCollapsed ? " collapsed" : "");
+      head.dataset.group = gid;
+      head.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+      head.title = isCollapsed ? `Show the ${label} tabs` : `Fold away the ${label} tabs`;
+      head.innerHTML = `<span>${label}</span>${CHEVRON}`;
+      if (items.every((m) => m.hidden)) head.classList.add("hidden");
+      rail.appendChild(head);
+      items.forEach((m) => {
+        const btn = rail.querySelector(`.rail-btn[data-tab="${m.id}"]`);
+        if (!btn) return;
+        btn.classList.toggle("menu-hidden", !!m.hidden);
+        btn.classList.toggle("folded", isCollapsed);
+        btn.classList.toggle("compact", gid === "reference");
+        rail.appendChild(btn);
+      });
+      if (gid === "lab" && check) {
+        check.classList.toggle("folded", isCollapsed);
+        rail.appendChild(check);
+      }
+    });
+    if (pinned) {
+      pinned.classList.add("rail-pin");
+      pinned.classList.remove("menu-hidden", "folded", "compact");
+      rail.appendChild(pinned);
+    }
+    const active = document.querySelector(".rail-btn.active");
+    if (active && active.classList.contains("menu-hidden")) setTab("notes");
+  }
+  function toggleRailGroup(gid) {
+    const s = loadSettings();
+    const cur = Array.isArray(s.railCollapsed) ? s.railCollapsed.slice() : [];
+    const at = cur.indexOf(gid);
+    if (at >= 0) cur.splice(at, 1); else cur.push(gid);
+    const next = saveSettings({ railCollapsed: cur });
+    renderRail(menuConfig(next));
+    const head = document.querySelector(`.rail-group[data-group="${gid}"]`);
+    if (head) head.focus();
+  }
+  // Tabs in the order the menu shows them (for Ctrl+1–9).
+  function visibleTabOrder() {
+    return [...document.querySelectorAll(".rail .rail-btn[data-tab]")]
+      .filter((b) => !b.classList.contains("menu-hidden") && !b.classList.contains("hidden"))
+      .map((b) => b.dataset.tab);
+  }
+  function renderMenuEditor() {
+    const box = $("menu-editor");
+    if (!box) return;
+    const cfg = menuConfig(loadSettings());
+    box.innerHTML = MENU_GROUPS.map(([gid, label]) => {
+      const items = cfg.filter((m) => m.group === gid);
+      const rows = items.map((m, i) => {
+        const name = MENU_NAMES[m.id];
+        const opts = MENU_GROUPS.map(([g, l]) => `<option value="${g}"${g === m.group ? " selected" : ""}>${l}</option>`).join("");
+        return `<div class="menu-row${m.hidden ? " is-hidden" : ""}" data-id="${m.id}">
+          <span class="menu-name">${escapeHtml(name)}</span>
+          <select data-act="group" aria-label="Group for ${escapeHtml(name)}">${opts}</select>
+          <button type="button" class="move" data-act="up" aria-label="Move ${escapeHtml(name)} up"${i === 0 ? " disabled" : ""}>▲</button>
+          <button type="button" class="move" data-act="down" aria-label="Move ${escapeHtml(name)} down"${i === items.length - 1 ? " disabled" : ""}>▼</button>
+          <label class="check"><input type="checkbox" data-act="show"${m.hidden ? "" : " checked"} /> Show</label>
+        </div>`;
+      }).join("") || '<p class="menu-group-empty">No tabs in this group.</p>';
+      return `<div class="menu-group"><h3>${label}</h3>${rows}</div>`;
+    }).join("");
+  }
+  function updateMenu(id, act, value) {
+    const cfg = menuConfig(loadSettings());
+    const item = cfg.find((m) => m.id === id);
+    if (!item) return;
+    if (act === "show") item.hidden = !value;
+    if (act === "group") {
+      cfg.splice(cfg.indexOf(item), 1);
+      item.group = value;
+      cfg.push(item);
+    }
+    if (act === "up" || act === "down") {
+      const same = cfg.filter((m) => m.group === item.group);
+      const pos = same.indexOf(item);
+      const other = same[act === "up" ? pos - 1 : pos + 1];
+      if (other) {
+        const a = cfg.indexOf(item), b = cfg.indexOf(other);
+        cfg[a] = other; cfg[b] = item;
+      }
+    }
+    const s = saveSettings({ menu: cfg });
+    renderRail(menuConfig(s));
+    renderMenuEditor();
+    const row = document.querySelector(`.menu-row[data-id="${id}"] [data-act="${act}"]`);
+    if (row && !row.disabled) row.focus();
+  }
+
   function applyTheme(id, colors) {
-    const theme = THEMES.some((t) => t.id === id) ? id : "field";
+    const theme = THEMES.some((t) => t.id === id) ? id : "isl";
     const panel = $("custom-colors");
     if (theme === "custom") {
       applyCustomColors(colors || loadSettings().customColors);
@@ -201,6 +366,7 @@
   function fillSettingsForm(s) {
     if ($("set-start-tab")) $("set-start-tab").value = s.startTab;
     if ($("set-notes-view")) $("set-notes-view").value = s.notesView;
+    if ($("set-shape")) $("set-shape").value = s.shape === "square" ? "square" : "rounded";
     if ($("set-category")) $("set-category").value = s.defaultCategory;
     if ($("set-speed-up")) $("set-speed-up").checked = !!s.speedUp;
     if ($("set-log-live")) $("set-log-live").checked = !!s.logLive;
@@ -213,6 +379,9 @@
 
   function applySettings(s) {
     applyTheme(s.theme, s.customColors);
+    document.documentElement.setAttribute("data-shape", s.shape === "square" ? "square" : "rounded");
+    renderRail(menuConfig(s));
+    renderMenuEditor();
     applyNotesView(s.notesView);
     fillSettingsForm(s);
     state.category = CATS.includes(s.defaultCategory) ? s.defaultCategory : "NONE";
@@ -256,6 +425,17 @@
         list = null;
       }
     };
+    // Lines next to each other stay one block with line breaks (like the editor);
+    // a blank line starts a new block, and each extra blank line adds space.
+    let para = null;
+    let blankRun = 0;
+    const flushPara = () => {
+      if (para) {
+        out.push(`<p>${para.join("<br>")}</p>`);
+        para = null;
+      }
+    };
+    const flushAll = () => { flushPara(); flushList(); };
     const mediaSrc = (src) => {
       if (/^(https?:|data:|\/api\/)/i.test(src)) return src;
       return "/api/media?path=" + encodeURIComponent(src);
@@ -269,47 +449,52 @@
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/\*([^*]+)\*/g, "<em>$1</em>");
     for (const line of lines) {
+      if (line.trim()) blankRun = 0;
       const fence = line.match(/^\0F(\d+)\0$/);
       if (fence) {
-        flushList();
+        flushAll();
         out.push(fences[Number(fence[1])]);
         continue;
       }
       if (/^---+$/.test(line.trim())) {
-        flushList();
+        flushAll();
         out.push("<hr>");
         continue;
       }
       if (line.trim() === "<small>") {
-        flushList();
+        flushAll();
         out.push('<div class="hint-list">');
         continue;
       }
       if (line.trim() === "</small>") {
-        flushList();
+        flushAll();
         out.push("</div>");
         continue;
       }
       const h = line.match(/^\s*(#{1,6})\s*(.*)$/);
       if (h) {
-        flushList();
+        flushAll();
         out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
         continue;
       }
       const li = line.match(/^\s*[-*]\s+(.*)$/);
       if (li) {
+        flushPara();
         list = list || [];
         list.push(`<li>${inline(li[1])}</li>`);
         continue;
       }
       if (!line.trim()) {
-        flushList();
+        flushAll();
+        blankRun += 1;
+        if (blankRun > 1) out.push('<div class="md-gap"></div>');
         continue;
       }
       flushList();
-      out.push(`<p>${inline(line)}</p>`);
+      para = para || [];
+      para.push(inline(line));
     }
-    flushList();
+    flushAll();
     return out.join("\n");
   }
 
@@ -340,10 +525,17 @@
       $(`tab-${tab}`).classList.toggle("active", tab === name);
       document.querySelector(`[data-tab="${tab}"]`).classList.toggle("active", tab === name);
     });
-    if (name === "logs") refreshLogs(true).catch(() => {});
+    if (name === "logs") {
+      refreshLogs(true).catch(() => {});
+      refreshTerminals().catch(() => {});
+    }
     if (name === "files") refreshFiles();
     if (name === "evidence") refreshEvidence();
-    if (name === "status") refreshStatus();
+    if (name === "status") {
+      refreshStatus();
+      if (!$("validate-out").textContent.trim()) setTimeout(() => $("btn-validate").click(), 0);
+    }
+    updateScrollNav();
     if (name === "checklab") loadApprovedLabs();
     if (name === "info") renderInfo();
     if (name === "ctf") renderCtf();
@@ -377,8 +569,41 @@
   function drawTape(text) {
     const stamps = [...text.matchAll(/^\[(\d{2}:\d{2})\]/gm)].map((m) => m[1]);
     $("tape").innerHTML = stamps.map((s, i) => (
-      `<button type="button" data-i="${i}">${escapeHtml(s)}</button>`
+      `<button type="button" data-i="${i}" title="Go to this note">${escapeHtml(s)}</button>`
     )).join("");
+  }
+
+  function scrollEditorTo(ta, pos) {
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+    const line = ta.value.slice(0, pos).split("\n").length;
+    ta.scrollTop = Math.max(0, line * lh - ta.clientHeight / 2);
+  }
+
+  // Put "[HH:MM] [TAG] " on its own line where you are typing (or at the end if you
+  // haven't clicked into the notes yet), and leave the cursor right after it.
+  async function stampNote(category) {
+    const ta = $("notes-editor");
+    const data = await api("/api/notes/stamp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category, text: ta.value }),
+    });
+    const value = ta.value;
+    let pos = state.notesCaret == null ? value.length : Math.min(state.notesCaret, value.length);
+    const lineEnd = value.indexOf("\n", pos);
+    pos = lineEnd === -1 ? value.length : lineEnd;
+    const before = value.slice(0, pos);
+    const stamp = String(data.heading || "").replace(/^\n+/, "");
+    const text = (before === "" || before.endsWith("\n") ? "" : "\n") + stamp;
+    ta.value = before + text + value.slice(pos);
+    const caret = before.length + text.length;
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+    state.notesCaret = caret;
+    scrollEditorTo(ta, caret);
+    onNotesInput();
+    ta.classList.add("just-stamped");
+    setTimeout(() => ta.classList.remove("just-stamped"), 700);
   }
 
   async function saveNotes() {
@@ -392,6 +617,7 @@
   }
 
   function applyNotesText(text) {
+    state.notesCaret = null;
     $("notes-editor").value = text || "";
     state.dirty = false;
     $("save-state").textContent = "saved";
@@ -404,14 +630,47 @@
     applyNotesText(data.text || "");
   }
 
+  function whenWorked(epoch) {
+    if (!epoch) return "not started";
+    const d = new Date(epoch * 1000);
+    const now = new Date();
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    const hm = d.toTimeString().slice(0, 5);
+    if (diff === 0) return "today " + hm;
+    if (diff === 1) return "yesterday " + hm;
+    if (diff < 7) return diff + " days ago";
+    return d.toISOString().slice(0, 10);
+  }
+  function labsByRecent(labs) {
+    return (labs || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  }
+  function renderLabCards(labs) {
+    const box = $("lab-cards");
+    if (!box) return;
+    const key = JSON.stringify(labs.map((l) => [l.id, l.updated, l.current, l.target_ip]));
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.innerHTML = labsByRecent(labs).map((lab) => {
+      const port = lab.target_port ? ":" + lab.target_port : "";
+      return `<button type="button" class="lab-card" role="listitem" data-lab="${escapeHtml(lab.id)}">
+        <span class="lc-name">${escapeHtml(lab.machine_name || lab.id)}${lab.current ? '<span class="lc-badge">last open</span>' : ""}</span>
+        <span class="lc-meta">${escapeHtml(lab.student_id || "")} · ${escapeHtml((lab.target_ip || "") + port)} · ${escapeHtml(whenWorked(lab.updated))}</span>
+        <span class="lc-go">Open →</span>
+      </button>`;
+    }).join("");
+  }
+
   function fillLabSelect(labs, current) {
     const sel = $("lab-select");
     const block = $("existing-labs-block");
+    state.labs = labs || [];
     if (!labs || !labs.length) {
       block.classList.add("hidden");
       sel.innerHTML = "";
       return;
     }
+    renderLabCards(labs);
     block.classList.remove("hidden");
     const keep = state.labPick || sel.value;
     sel.innerHTML = labs.map((lab) => {
@@ -442,7 +701,12 @@
       state.setupSeeded = true;
     }
     if (data.os_name) state.osName = data.os_name;
+    if ($("zip-my-data-wrap")) $("zip-my-data-wrap").classList.toggle("hidden", !data.my_data);
     $("meta-machine").textContent = (data.config && data.config.machine_name) || "—";
+    if ($("lab-folder-name")) {
+      const folder = data.workspace ? String(data.workspace).split(/[\\/]/).filter(Boolean).pop() : "";
+      $("lab-folder-name").textContent = folder ? "machines/" + folder + "/" : "machines/…";
+    }
     $("meta-target").textContent = (data.config && data.config.target_ip) || "—";
     $("meta-port").textContent = (data.config && data.config.target_port) || "—";
     state.labCheckEnabled = !!data.lab_check_enabled;
@@ -476,8 +740,10 @@
       await showLabCheck(name);
       return;
     }
-    const start = loadSettings().startTab;
-    setTab(TABS.includes(start) ? start : "help");
+    const s0 = loadSettings();
+    const start = s0.startTab;
+    const hiddenTabs = menuConfig(s0).filter((m) => m.hidden).map((m) => m.id);
+    setTab(TABS.includes(start) && !hiddenTabs.includes(start) ? start : "notes");
   }
 
   function labKey(name) {
@@ -624,6 +890,45 @@
 
   function speedUpOn() {
     return !!($("speed-up") && $("speed-up").checked);
+  }
+
+  async function refreshTerminals() {
+    const box = $("term-list");
+    if (!box) return [];
+    const data = await api("/api/terminals");
+    const list = data.terminals || [];
+    state.terminals = list;
+    const label = { open: "open", closed: "closed", unknown: "open or closed?" };
+    box.innerHTML = list.length ? list.map((t) => {
+      const st = t.open === true ? "open" : t.open === false ? "closed" : "unknown";
+      const name = escapeHtml(t.name);
+      const tip = st === "unknown" ? ' title="Started before open/closed tracking. Only reopen it if its window is closed."' : "";
+      return `<div class="term-row ${st}"${tip}><span class="dot" aria-hidden="true"></span>
+        <button type="button" class="t-name" data-view="${name}" title="Show this log below">${name}</button>
+        <span class="t-state">${label[st]}</span>
+        ${st === "open" ? "" : `<button type="button" class="btn ghost" data-reopen="${name}">Reopen</button>`}</div>`;
+    }).join("") : '<p class="quiet">No terminal logs yet. Start <code>./htb</code>, or use New terminal.</p>';
+    return list;
+  }
+
+  async function reopenTerminal(name) {
+    let data = await api("/api/terminal/reopen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (data.needs_confirm) {
+      if (!confirm(data.message + "\n\nReopen it?")) return;
+      data = await api("/api/terminal/reopen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, confirm: true }),
+      });
+    }
+    state.logName = name;
+    state.logOffset = 0;
+    await refreshLogs(true);
+    setTimeout(() => refreshTerminals().catch(() => {}), 1500);
   }
 
   async function refreshLogs(reset) {
@@ -1237,25 +1542,40 @@
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "chip" + (cat === state.category ? " active" : "");
-      chip.textContent = cat === "NONE" ? "None" : cat;
+      chip.textContent = cat === "NONE" ? "Time only" : cat;
+      chip.title = cat === "NONE"
+        ? "Put the time into your notes at the cursor"
+        : `Put the time and [${cat}] into your notes at the cursor`;
       chip.addEventListener("click", () => {
         state.category = cat;
         document.querySelectorAll("#note-cats .chip").forEach((c) => c.classList.toggle("active", c === chip));
+        // While Quick add has text, the tag is for that line, so don't stamp the notes too.
+        if (!$("quick-body").value.trim()) stampNote(cat).catch((err) => alert(err.message));
       });
       $("note-cats").appendChild(chip);
     });
     if ($("set-category")) {
       $("set-category").innerHTML = CATS.map((cat) =>
-        `<option value="${cat}">${cat === "NONE" ? "None" : cat}</option>`
+        `<option value="${cat}">${cat === "NONE" ? "None (time only)" : cat}</option>`
       ).join("");
     }
-    $("btn-stamp").addEventListener("click", async () => {
-      const data = await api("/api/notes/stamp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category: state.category }),
-      });
-      insertAtCursor($("notes-editor"), data.heading);
+    $("btn-stamp").addEventListener("click", () => stampNote(state.category).catch((err) => alert(err.message)));
+    ["mouseup", "keyup", "input", "select"].forEach((ev) => {
+      $("notes-editor").addEventListener(ev, () => { state.notesCaret = $("notes-editor").selectionStart; });
+    });
+    $("tape").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-i]");
+      if (!btn) return;
+      const ta = $("notes-editor");
+      const hits = [...ta.value.matchAll(/^\[(\d{2}:\d{2})\]/gm)];
+      const hit = hits[Number(btn.dataset.i)];
+      if (!hit) return;
+      const end = ta.value.indexOf("\n", hit.index);
+      const lineEnd = end === -1 ? ta.value.length : end;
+      ta.focus();
+      ta.setSelectionRange(hit.index, lineEnd);
+      state.notesCaret = lineEnd;
+      scrollEditorTo(ta, hit.index);
     });
     $("btn-heading").addEventListener("click", () => insertAtCursor($("notes-editor"), "## "));
     $("btn-code").addEventListener("click", () => {
@@ -1417,17 +1737,178 @@
         $("setup-error").textContent = err.message;
       }
     });
-    $("btn-switch-lab").addEventListener("click", () => {
+    function openLabChooser() {
       state.labChosen = false;
       $("setup-overlay").classList.remove("hidden");
       refreshState().catch(() => {});
+      loadExports().catch(() => {});
+    }
+    function closeLabPop() {
+      $("lab-pop").classList.add("hidden");
+      $("btn-switch-lab").setAttribute("aria-expanded", "false");
+    }
+    async function openLabPop() {
+      const labs = labsByRecent(state.labs).slice(0, 8);
+      $("lab-pop-list").innerHTML = labs.length ? labs.map((lab) => `
+        <button type="button" role="menuitem" class="lp-item${lab.current ? " current" : ""}" data-lab="${escapeHtml(lab.id)}">
+          ${escapeHtml(lab.machine_name || lab.id)}${lab.current ? " (open now)" : ""}
+          <small>${escapeHtml(lab.student_id || "")} · ${escapeHtml(lab.target_ip || "")} · ${escapeHtml(whenWorked(lab.updated))}</small>
+        </button>`).join("") : '<p class="quiet menu-warn">No saved labs yet.</p>';
+      $("lab-pop-warn").classList.add("hidden");
+      $("lab-pop").classList.remove("hidden");
+      $("btn-switch-lab").setAttribute("aria-expanded", "true");
+      try {
+        const open = (await refreshTerminals()).filter((t) => t.open === true);
+        if (open.length) {
+          const cur = $("meta-machine").textContent;
+          const many = open.length > 1;
+          $("lab-pop-warn").textContent = `${open.length} logged terminal${many ? "s are" : " is"} open in ${cur} and will keep logging there. After switching, type exit in ${many ? "them" : "it"} and use New terminal (Logs) in the other lab.`;
+          $("lab-pop-warn").classList.remove("hidden");
+        }
+      } catch (err) { /* ignore */ }
+    }
+    $("btn-switch-lab").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if ($("lab-pop").classList.contains("hidden")) openLabPop(); else closeLabPop();
     });
+    $("lab-pop").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const item = e.target.closest("[data-lab]");
+      if (!item) return;
+      closeLabPop();
+      if (item.classList.contains("current")) return;
+      try {
+        const opened = await api("/api/labs/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.dataset.lab }),
+        });
+        await chooseLabDone((opened && opened.config && opened.config.machine_name) || "");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+    $("btn-lab-pop-details").addEventListener("click", () => { closeLabPop(); setTab("lab"); });
+    $("btn-lab-pop-all").addEventListener("click", () => { closeLabPop(); openLabChooser(); });
+    document.addEventListener("click", closeLabPop);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLabPop(); });
+
+    $("lab-cards").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-lab]");
+      if (!card) return;
+      $("lab-select").value = card.dataset.lab;
+      $("btn-open-lab").click();
+    });
+
+    // Continue from an exported ZIP / 7z
+    const restore = { path: "", encrypted: false };
+    function updateRestoreForm() {
+      const file = $("restore-file").files[0];
+      const enc = file ? /\.7z$/i.test(file.name) : restore.encrypted;
+      $("restore-pass-wrap").classList.toggle("hidden", !enc);
+      $("btn-restore").disabled = !(file || restore.path);
+    }
+    function sizeText(bytes) {
+      return bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+    }
+    async function loadExports() {
+      const data = await api("/api/labs/exports");
+      const list = data.exports || [];
+      $("export-list").innerHTML = list.length ? list.map((x) => `
+        <label class="export-item${x.already_here ? " disabled" : ""}">
+          <input type="radio" name="restore-pick" value="${escapeHtml(x.path)}" data-enc="${x.encrypted ? 1 : 0}"${x.already_here ? " disabled" : ""} />
+          <span class="ex-name">${escapeHtml(x.name)}</span>
+          <span class="ex-meta">${escapeHtml(x.where)} · ${sizeText(x.size)} · ${escapeHtml(whenWorked(x.modified))}${x.already_here ? " · this lab is already here, open it from Your labs" : ""}</span>
+        </label>`).join("") : '<p class="quiet">No exports found in machines/, ~/my_data, ~/Downloads or ~/Desktop. Choose the file below.</p>';
+      restore.path = "";
+      restore.encrypted = false;
+      updateRestoreForm();
+      if (!data.has_labs && list.some((x) => !x.already_here)) $("restore-block").open = true;
+    }
+    $("export-list").addEventListener("change", (e) => {
+      const radio = e.target.closest('input[name="restore-pick"]');
+      if (!radio) return;
+      restore.path = radio.value;
+      restore.encrypted = radio.dataset.enc === "1";
+      $("restore-file").value = "";
+      updateRestoreForm();
+    });
+    $("restore-file").addEventListener("change", () => {
+      if ($("restore-file").files[0]) {
+        document.querySelectorAll('input[name="restore-pick"]').forEach((r) => { r.checked = false; });
+        restore.path = "";
+        restore.encrypted = false;
+      }
+      updateRestoreForm();
+    });
+    $("restore-block").addEventListener("toggle", () => {
+      if ($("restore-block").open) loadExports().catch(() => {});
+    });
+    $("btn-restore").addEventListener("click", async () => {
+      const msg = $("restore-msg");
+      const file = $("restore-file").files[0];
+      const password = $("restore-pass").value;
+      const ip = $("restore-ip").value.trim();
+      $("btn-restore").disabled = true;
+      msg.textContent = "Restoring…";
+      try {
+        let data;
+        if (file) {
+          const res = await fetch("/api/labs/restore-upload", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "X-File-Name": encodeURIComponent(file.name),
+              "X-Archive-Password": encodeURIComponent(password),
+              "X-Target-IP": encodeURIComponent(ip),
+            },
+            body: file,
+          });
+          data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || res.statusText);
+        } else {
+          data = await api("/api/labs/restore", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: restore.path, password, target_ip: ip }),
+          });
+        }
+        msg.textContent = `Restored ${data.slug}.`;
+        $("restore-pass").value = "";
+        $("restore-file").value = "";
+        await chooseLabDone((data.config && data.config.machine_name) || "");
+      } catch (err) {
+        msg.textContent = err.message;
+        if (/target IP/i.test(err.message)) $("restore-ip").focus();
+      } finally {
+        updateRestoreForm();
+      }
+    });
+    loadExports().catch(() => {});
+
     $("log-select").addEventListener("change", () => {
       state.logName = $("log-select").value;
       state.logOffset = 0;
       refreshLogs(true);
     });
-    $("btn-log-refresh").addEventListener("click", () => refreshLogs(true));
+    $("btn-log-refresh").addEventListener("click", () => {
+      refreshLogs(true);
+      refreshTerminals().catch(() => {});
+    });
+    $("term-list").addEventListener("click", (e) => {
+      const view = e.target.closest("[data-view]");
+      if (view) {
+        state.logName = view.dataset.view;
+        state.logOffset = 0;
+        refreshLogs(true).catch(() => {});
+        return;
+      }
+      const again = e.target.closest("[data-reopen]");
+      if (again) reopenTerminal(again.dataset.reopen).catch((err) => alert(err.message));
+    });
+    setInterval(() => {
+      if (document.querySelector("#tab-logs.active") && !document.hidden) refreshTerminals().catch(() => {});
+    }, 5000);
     $("btn-new-terminal").addEventListener("click", async () => {
       try {
         const data = await api("/api/terminal/spawn", {
@@ -1439,6 +1920,7 @@
           state.logName = data.file;
           state.logOffset = 0;
           await refreshLogs(true);
+          setTimeout(() => refreshTerminals().catch(() => {}), 1500);
         }
       } catch (err) {
         alert(err.message);
@@ -1703,8 +2185,12 @@
         "Windows PowerShell:\n" +
         "scp " + remote + " $env:USERPROFILE\\Downloads\\";
     }
+    function wantsMyData() {
+      return !$("zip-my-data-wrap").classList.contains("hidden") && $("zip-my-data").checked;
+    }
     function showExport(data, dest, wormhole) {
       dest.textContent = "Saved: " + (data.file || "") + (data.copied && data.copied.length ? "  [" + data.copied.join(", ") + "]" : "");
+      if (data.my_data && data.my_data.message) dest.textContent += "  " + data.my_data.message;
       if (wormhole) {
         dest.textContent += "  Upload that file at https://wormhole.app for one download (not SCP).";
       } else if (data.file) {
@@ -1723,6 +2209,7 @@
           body: JSON.stringify({
             hostname: $("pwn-host").value,
             username: $("pwn-user").value,
+            copy_my_data: wantsMyData(),
           }),
         });
         showExport(data, $("zip-out"));
@@ -1743,6 +2230,7 @@
           body: JSON.stringify({
             encrypt: true,
             password,
+            copy_my_data: wantsMyData(),
             hostname: $("pwn-host").value,
             username: $("pwn-user").value,
           }),
@@ -1834,8 +2322,11 @@
         $("btn-stamp").click();
       }
       if ((e.ctrlKey || e.metaKey) && e.key >= "1" && e.key <= "9") {
-        e.preventDefault();
-        setTab(TABS[Number(e.key) - 1]);
+        const tab = visibleTabOrder()[Number(e.key) - 1];
+        if (tab) {
+          e.preventDefault();
+          setTab(tab);
+        }
       }
     });
     setInterval(() => {
@@ -1851,7 +2342,7 @@
       const on = !!$("speed-up").checked;
       saveSettings({ speedUp: on });
       if ($("set-speed-up")) $("set-speed-up").checked = on;
-      try { localStorage.setItem("htb-speed-up", on ? "1" : "0"); } catch (err) { /* ignore */ }
+      storeSet("htb-speed-up", on ? "1" : "0");
       if (!on) refreshState().catch(() => {});
     });
     renderThemeGrid();
@@ -1867,6 +2358,38 @@
       const s = saveSettings({ theme: "custom", customColors: { [input.dataset.cvar]: input.value } });
       applyTheme("custom", s.customColors);
     });
+    document.querySelector(".rail").addEventListener("click", (e) => {
+      const head = e.target.closest(".rail-group");
+      if (head) toggleRailGroup(head.dataset.group);
+    });
+    const metaBar = $("meta-bar");
+    if (metaBar) {
+      metaBar.setAttribute("role", "button");
+      metaBar.tabIndex = 0;
+      const openLab = () => setTab("lab");
+      metaBar.addEventListener("click", openLab);
+      metaBar.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLab(); } });
+    }
+    if (NOSAVE) {
+      $("nosave-pill").classList.remove("hidden");
+      document.body.classList.add("nosave");
+      document.title = "TEST · " + document.title;
+    }
+    $("menu-editor").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn || btn.disabled) return;
+      updateMenu(btn.closest(".menu-row").dataset.id, btn.dataset.act);
+    });
+    $("menu-editor").addEventListener("change", (e) => {
+      const el = e.target.closest("[data-act]");
+      if (!el) return;
+      updateMenu(el.closest(".menu-row").dataset.id, el.dataset.act, el.type === "checkbox" ? el.checked : el.value);
+    });
+    $("btn-menu-reset").addEventListener("click", () => {
+      const s = saveSettings({ menu: null });
+      renderRail(menuConfig(s));
+      renderMenuEditor();
+    });
     $("btn-custom-reset").addEventListener("click", () => {
       const s = saveSettings({ theme: "custom", customColors: DEFAULT_CUSTOM });
       applyTheme("custom", s.customColors);
@@ -1874,6 +2397,7 @@
     [
       ["set-start-tab", "startTab", false],
       ["set-notes-view", "notesView", false],
+      ["set-shape", "shape", false],
       ["set-category", "defaultCategory", false],
       ["set-speed-up", "speedUp", true],
       ["set-log-live", "logLive", true],
@@ -1887,9 +2411,10 @@
         const value = isCheck ? !!el.checked : el.value;
         saveSettings({ [key]: value });
         if (key === "notesView") applyNotesView(value);
+        if (key === "shape") document.documentElement.setAttribute("data-shape", value === "square" ? "square" : "rounded");
         if (key === "speedUp") {
           if ($("speed-up")) $("speed-up").checked = value;
-          try { localStorage.setItem("htb-speed-up", value ? "1" : "0"); } catch (err) { /* ignore */ }
+          storeSet("htb-speed-up", value ? "1" : "0");
         }
         if (key === "logLive" && $("log-live")) $("log-live").checked = value;
         if (key === "defaultCategory" && CATS.includes(value)) {
@@ -1910,7 +2435,47 @@
     }, 2500);
   }
 
+  // Top / Down buttons: shown only when the open tab (or the page, on short windows) can scroll.
+  function scrollTarget() {
+    const tab = document.querySelector("main > .tab.active");
+    if (tab && tab.scrollHeight - tab.clientHeight > 4 && getComputedStyle(tab).overflowY !== "visible") return tab;
+    return document.scrollingElement;
+  }
+  function updateScrollNav() {
+    const top = document.querySelector("header.top");
+    if (top) document.documentElement.style.setProperty("--header-h", Math.ceil(top.getBoundingClientRect().height) + "px");
+    const nav = $("scroll-nav");
+    if (!nav) return;
+    const el = scrollTarget();
+    const room = el.scrollHeight - el.clientHeight;
+    const overlay = $("setup-overlay");
+    const blocked = overlay && !overlay.classList.contains("hidden");
+    const showUp = !blocked && room >= 60 && el.scrollTop > 40;
+    const showDown = !blocked && room >= 60 && el.scrollTop < room - 40;
+    $("scroll-top").classList.toggle("hidden", !showUp);
+    $("scroll-down").classList.toggle("hidden", !showDown);
+    nav.classList.toggle("hidden", !showUp && !showDown);
+    document.body.classList.toggle("scroll-room", room >= 60);
+  }
+  const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  function wireScrollNav() {
+    if (!$("scroll-nav")) return;
+    $("scroll-top").addEventListener("click", () => scrollTarget().scrollTo({ top: 0, behavior: motion() }));
+    $("scroll-down").addEventListener("click", () => {
+      const el = scrollTarget();
+      el.scrollBy({ top: Math.round(el.clientHeight * 0.85), behavior: motion() });
+    });
+    let queued = false;
+    const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; updateScrollNav(); }); };
+    document.addEventListener("scroll", soon, true);
+    window.addEventListener("resize", soon);
+    new MutationObserver(soon).observe(document.querySelector("main"), { childList: true, subtree: true });
+    new MutationObserver(soon).observe($("setup-overlay"), { attributes: true, attributeFilter: ["class"] });
+    setTimeout(updateScrollNav, 300);
+  }
+
   wire();
+  wireScrollNav();
   refreshState().catch((err) => {
     $("setup-overlay").classList.remove("hidden");
     $("setup-error").hidden = false;
